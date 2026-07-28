@@ -5569,4 +5569,4 @@ jupyterlab = ["jupyterlab"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.10,<3.15"
-content-hash = "75556a24f67eb2cf87a5fe8a47e74d0bb7c496e33f1acf26fb5297f6a39f8173"
+content-hash = "c6e7b3d2ce06d5ec7851de29e9cd49a5d4264a199424d1ecebd6869484f28561"
