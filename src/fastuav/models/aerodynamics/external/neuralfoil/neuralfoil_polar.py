@@ -91,6 +91,7 @@ class NeuralfoilPolar(om.ExplicitComponent):
             self.add_output("CDp", val=0.0)
             self.add_output("CM")
 
+    def setup_partials(self):
         self.declare_partials("*", "*", method="fd")
 
     def compute(self, inputs, outputs, discrete_inputs=None, discrete_outputs=None):
