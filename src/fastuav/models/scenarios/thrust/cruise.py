@@ -194,7 +194,6 @@ class FixedwingCruiseThrust_VLM(om.ExplicitComponent):
         Weight = m_uav_guess * g  # [N]
 
         # Induced drag parameter
-        # K = inputs["data:aerodynamics:CDi:K"]
         K = inputs["optimization:variables:aerodynamics:CDi:K:guess"]
 
         # Parasitic drag parameter
@@ -232,7 +231,6 @@ class FixedwingCruiseThrust_VLM(om.ExplicitComponent):
         from stdatm import AtmosphereWithPartials
 
         datm = AtmosphereWithPartials(altitude_cruise, dISA, altitude_in_feet=False)
-        # drho = datm.density
         # d(rho)/d(h):   chain rule through T
         # d(rho)/d(h) = d(rho)/d(T) * d(T)/d(h) = (g/(R*L) - 1) * rho / T * (-L)
         drho_dh = datm.partial_density_altitude  # d(rho)/d(altitude)

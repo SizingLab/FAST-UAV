@@ -108,7 +108,6 @@ class ComputeAeroVLM(Group):
             _ComputeAeroVLM(
                 low_speed_aero=self.options["low_speed_aero"],
                 result_folder_path=self.options["result_folder_path"],
-                # compute_mach_interpolation=self.options["compute_mach_interpolation"],
                 airfoil_folder_path=self.options["airfoil_folder_path"],
                 wing_airfoil_file=self.options["wing_airfoil_file"],
                 htp_airfoil_file=self.options["htp_airfoil_file"],
@@ -331,10 +330,6 @@ class _ComputeAeroVLM(VLMSimpleGeometry):
             cl_vector_htp,
             coef_k_htp,
         ) = self.compute_aero_coeff(inputs, altitude, mach, input_aoa)
-
-        # if self.options["low_speed_aero"]:
-        #     pass
-        # else:
 
         # Defining outputs
         if self.options["low_speed_aero"]:

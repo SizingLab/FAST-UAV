@@ -72,15 +72,11 @@ class NeutralPointVLM(om.ExplicitComponent):
         cl_alpha_ht = inputs["data:aerodynamics:tail:horizontal:cruise:CL_alpha"]
         c_MAC = inputs["data:geometry:wing:MAC:length"]
         V_ht = inputs["data:geometry:tail:horizontal:coefficient"]
-        # AR_ht = inputs["optimization:variables:geometry:tail:horizontal:AR"]
         x_ac_w = inputs[
             "data:geometry:wing:MAC:C4:x"
         ]  # wing aerodynamic center (located at quarter chord of the wing)
 
         downwash_gradient = 2 * cl_alpha_w / (np.pi * AR_w)
-        # l_np = (
-        #     c_MAC * V_ht * (1 - 4 / (2 + e * AR_w)) * (1 + 2 / e / AR_w) / (1 + 2 / AR_ht)
-        # )  # distance from neutral point to wing aerodynamic center [m]
 
         l_np = (
             c_MAC * V_ht * cl_alpha_ht / cl_alpha_w * (1 - downwash_gradient)

@@ -144,7 +144,6 @@ class WingLoadingCruiseVLM(om.ExplicitComponent):
         q_cruise = atm.dynamic_pressure
 
         # Induced drag parameter
-        # K = inputs["data:aerodynamics:CDi:K"]
         K = inputs["optimization:variables:aerodynamics:CDi:K:guess"]
 
         # Parasitic drag parameter

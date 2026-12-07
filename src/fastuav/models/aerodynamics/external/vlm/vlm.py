@@ -216,21 +216,15 @@ class VLMSimpleGeometry(om.ExplicitComponent):
             cdp_htp_airfoil = inputs["data:aerodynamics:horizontal_tail:cruise:CDp"]
         width_max = inputs["data:geometry:fuselage:diameter:mid"]
         span_wing = inputs["data:geometry:wing:span"]
-        # sref_wing = _scalarize(inputs["data:geometry:wing:area"])
         sref_wing = _scalarize(inputs["data:geometry:wing:surface"])
-        # sref_htp = _scalarize(inputs["data:geometry:horizontal_tail:area"])
         sref_htp = _scalarize(inputs["data:geometry:tail:horizontal:surface"])
 
         area_ratio = sref_htp / sref_wing
         sweep25_wing = _scalarize(inputs["data:geometry:wing:sweep_25"])
         taper_ratio_wing = _scalarize(inputs["optimization:variables:geometry:wing:lambda"])
-        # aspect_ratio_wing = _scalarize(inputs["data:geometry:wing:aspect_ratio"])
         aspect_ratio_wing = _scalarize(inputs["optimization:variables:geometry:wing:AR"])
-        # sweep25_htp = _scalarize(inputs["data:geometry:horizontal_tail:sweep_25"])
         sweep25_htp = _scalarize(inputs["data:geometry:tail:horizontal:sweep_25"])
-        # aspect_ratio_htp = _scalarize(inputs["data:geometry:horizontal_tail:aspect_ratio"])
         aspect_ratio_htp = _scalarize(inputs["optimization:variables:geometry:tail:horizontal:AR"])
-        # taper_ratio_htp = _scalarize(inputs["data:geometry:horizontal_tail:taper_ratio"])
         taper_ratio_htp = _scalarize(
             inputs["data:geometry:tail:horizontal:lambda"]
         )  # assume same profile as wing
@@ -499,11 +493,9 @@ class VLMSimpleGeometry(om.ExplicitComponent):
         self._run(inputs, run_opt="wing")
 
         # Get inputs
-        # aspect_ratio = _scalarize(inputs["data:geometry:wing:aspect_ratio"])
         aspect_ratio = _scalarize(inputs["optimization:variables:geometry:wing:AR"])
         l0_wing = inputs["data:geometry:wing:MAC:length"]
 
-        # y2_wing = _scalarize(inputs["data:geometry:wing:root:y"])
         y2_wing = _scalarize(inputs["data:geometry:fuselage:diameter:mid"]) / 2.0
         semi_span = _scalarize(inputs["data:geometry:wing:span"]) / 2.0
         wing_twist = _scalarize(inputs["data:geometry:wing:twist"])
@@ -589,9 +581,7 @@ class VLMSimpleGeometry(om.ExplicitComponent):
         self._run(inputs, run_opt="htp")
 
         # Get inputs
-        # aspect_ratio = _scalarize(inputs["data:geometry:horizontal_tail:aspect_ratio"])
         aspect_ratio = _scalarize(inputs["optimization:variables:geometry:tail:horizontal:AR"])
-        # l0_wing = inputs["data:geometry:horizontal_tail:MAC:length"]
         l0_wing = inputs["data:geometry:tail:horizontal:MAC:length"]
         # Initialization
         x_c = self.htp["x_c"]
@@ -673,7 +663,6 @@ class VLMSimpleGeometry(om.ExplicitComponent):
         """
 
         # Get inputs
-        # aspect_ratio_wing = _scalarize(inputs["data:geometry:wing:aspect_ratio"])
         aspect_ratio_wing = _scalarize(inputs["optimization:variables:geometry:wing:AR"])
 
         # Compute wing
@@ -783,7 +772,6 @@ class VLMSimpleGeometry(om.ExplicitComponent):
           x_le array identifies the x-coordinate of Pi and Pf along the span-direction
         """
 
-        # y2_wing = inputs["data:geometry:wing:root:y"]
         y2_wing = inputs["data:geometry:fuselage:diameter:mid"] / 2.0
         semi_span = inputs["data:geometry:wing:span"] / 2.0
         root_chord = inputs["data:geometry:wing:root:chord"]
