@@ -2993,6 +2993,7 @@ files = [
 networkx = ">=3.3"
 numpy = ">=2.0,<2.4.0 || >2.4.0"
 packaging = "*"
+pydoe3 = {version = "*", optional = true, markers = "extra == \"doe\""}
 requests = "*"
 scipy = ">=1.13"
 
@@ -5415,4 +5416,4 @@ jupyterlab = ["jupyterlab"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.10,<3.15"
-content-hash = "ab1b7b583f2f0833ff57280bda4f153d46fb8b66e300fd23be2699fd2caed66b"
+content-hash = "9d60b4077eb6a86b6b8252e840ad5c5bf40902bc91654e75396ed1c48980301b"
