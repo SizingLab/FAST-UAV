@@ -133,6 +133,7 @@ class XfoilPolar(om.ExternalCodeComp):
             self.add_output("CDp")
             self.add_output("CM")
 
+    def setup_partials(self):
         self.declare_partials("*", "*", method="fd")
 
     def check_config(self, logger):

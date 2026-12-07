@@ -178,6 +178,7 @@ class ComputeLocalReynolds(om.ExplicitComponent):
             self.add_output("data:aerodynamics:wing:cruise:reynolds")
             self.add_output("data:aerodynamics:horizontal_tail:cruise:reynolds")
 
+    def setup_partials(self):
         self.declare_partials("*", "*", method="exact")
 
     def compute(self, inputs, outputs, discrete_inputs=None, discrete_outputs=None):
@@ -295,6 +296,7 @@ class _ComputeAeroVLM(VLMSimpleGeometry):
             )
             self.add_output("data:aerodynamics:horizontal_tail:cruise:induced_drag_coefficient")
 
+    def setup_partials(self):
         self.declare_partials("*", "*", method="fd")
 
     def compute(self, inputs, outputs, discrete_inputs=None, discrete_outputs=None):
