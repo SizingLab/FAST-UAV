@@ -82,7 +82,7 @@ def _make_configuration(architecture, overrides, workdir):
 
     new_conf = os.path.join(workdir, "configuration.yaml")
     with open(new_conf, "w") as f:
-        yaml.safe_dump(conf, f)
+        yaml.safe_dump(conf, f, sort_keys=False)
 
     oad.generate_inputs(new_conf, str(src_path), overwrite=True)
 
