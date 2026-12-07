@@ -24,11 +24,11 @@ from tempfile import TemporaryDirectory
 from typing import Tuple
 
 import numpy as np
+import openmdao.api as om
 import pandas as pd
 
 # noinspection PyProtectedMember
 from fastoad._utils.resource_management.copy import copy_resource
-from openmdao.components.external_code_comp import ExternalCodeComp
 from openmdao.utils.file_wrap import InputFileGenerator
 
 from fastuav.models.aerodynamics.external.xfoil import xfoil699
@@ -73,7 +73,7 @@ def _scalarize(value):
     return float(np.asarray(value).item())
 
 
-class XfoilPolar(ExternalCodeComp):
+class XfoilPolar(om.ExternalCodeComp):
     """Runs a polar computation with XFOIL and returns the 2D max lift coefficient."""
 
     def __init__(self, **kwargs):
