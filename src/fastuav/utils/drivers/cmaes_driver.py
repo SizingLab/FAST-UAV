@@ -254,6 +254,13 @@ class CMAESDriver(Driver):
         """
         return "CMAES"
 
+    def _set_dv(self, name, value):
+        # OpenMDAO 3.43 made set_design_var a deprecated wrapper of _set_design_var (expired in 3.45)
+        if hasattr(Driver, "_set_design_var"):
+            self._set_design_var(name, value)
+        else:
+            self.set_design_var(name, value)
+
     def run(self):
         """
         Execute the CMA-ES algorithm.
@@ -295,7 +302,7 @@ class CMAESDriver(Driver):
         for name in desvars:
             i, j = self._desvar_idx[name]
             val = desvar_new[i:j]
-            self.set_design_var(name, val)
+            self._set_dv(name, val)
 
         with RecordingDebugging(self._get_name(), self.iter_count, self) as rec:
             self._problem().model.run_solve_nonlinear()
@@ -368,7 +375,7 @@ class CMAESDriver(Driver):
 
         for name in self._designvars:
             i, j = self._desvar_idx[name]
-            self.set_design_var(name, x[i:j])
+            self._set_dv(name, x[i:j])
 
         # a very large number, but smaller than the result of nan_to_num in Numpy
         almost_inf = openmdao.INF_BOUND
@@ -482,7 +489,7 @@ class CMAESDriver(Driver):
 
         for name in self._designvars:
             i, j = self._desvar_idx[name]
-            self.set_design_var(name, x[i:j])
+            self._set_dv(name, x[i:j])
 
         # Execute the model
         with RecordingDebugging(self._get_name(), self.iter_count, self) as rec:
@@ -537,7 +544,7 @@ class CMAESDriver(Driver):
 
         for name in self._designvars:
             i, j = self._desvar_idx[name]
-            self.set_design_var(name, x[i:j])
+            self._set_dv(name, x[i:j])
 
         # a very large number, but smaller than the result of nan_to_num in Numpy
         almost_inf = openmdao.INF_BOUND
@@ -584,7 +591,7 @@ class CMAESDriver(Driver):
 
         for name in self._designvars:
             i, j = self._desvar_idx[name]
-            self.set_design_var(name, x[i:j])
+            self._set_dv(name, x[i:j])
 
         # a very large number, but smaller than the result of nan_to_num in Numpy
         almost_inf = openmdao.INF_BOUND
