@@ -10,7 +10,6 @@ import os
 import time
 
 import numpy as np
-import openmdao
 from openmdao.core.driver import Driver, RecordingDebugging
 from openmdao.utils.mpi import MPI
 
@@ -22,6 +21,7 @@ else:
     concurrent_eval = None
 import cma
 from openmdao.core.analysis_error import AnalysisError
+from openmdao.core.constants import INF_BOUND
 
 
 class CMAESDriver(Driver):
@@ -378,7 +378,7 @@ class CMAESDriver(Driver):
             self._set_dv(name, x[i:j])
 
         # a very large number, but smaller than the result of nan_to_num in Numpy
-        almost_inf = openmdao.INF_BOUND
+        almost_inf = INF_BOUND
 
         # Execute the model
         with RecordingDebugging(self._get_name(), self.iter_count, self) as rec:
@@ -547,7 +547,7 @@ class CMAESDriver(Driver):
             self._set_dv(name, x[i:j])
 
         # a very large number, but smaller than the result of nan_to_num in Numpy
-        almost_inf = openmdao.INF_BOUND
+        almost_inf = INF_BOUND
 
         # Execute the model
         with RecordingDebugging(self._get_name(), self.iter_count, self) as _:
@@ -594,7 +594,7 @@ class CMAESDriver(Driver):
             self._set_dv(name, x[i:j])
 
         # a very large number, but smaller than the result of nan_to_num in Numpy
-        almost_inf = openmdao.INF_BOUND
+        almost_inf = INF_BOUND
 
         # Execute the model
         with RecordingDebugging(self._get_name(), self.iter_count, self) as _:
