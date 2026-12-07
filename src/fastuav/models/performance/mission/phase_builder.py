@@ -102,11 +102,7 @@ class SetFlightParameters(om.ExplicitComponent):
                 val=np.nan,
                 units="m/s",
             )
-            self.add_output(
-                "mission:%s:%s:cruise:speed" % (mission_name, route_name),
-                val=np.nan,
-                units="m/s",
-            )
+            self.add_output("mission:%s:%s:cruise:speed" % (mission_name, route_name), units="m/s")
 
     def setup_partials(self):
         self.declare_partials("*", "*", method="fd")
