@@ -60,6 +60,20 @@ def build_q_distribution(semi_span, y_src, lift_shape_src, n_ult, mass, n_elemen
     return q_nodes
 
 
+def _interp_weights(x, xp):
+    """
+    Derivatives of ``np.interp(x, xp, fp)`` with respect to ``fp``, ``x`` and ``xp``, given
+    as ``(k, t, inside, dx)``: the value is ``fp[k] + t * (fp[k + 1] - fp[k])`` inside the
+    range and the clamped end value outside, as ``np.interp`` does.
+    """
+    k = np.clip(np.searchsorted(xp, x, side="right") - 1, 0, xp.size - 2)
+    dx = xp[k + 1] - xp[k]
+    safe_dx = np.where(dx > 0.0, dx, 1.0)
+    t = np.clip((x - xp[k]) / safe_dx, 0.0, 1.0)
+    inside = (x >= xp[0]) & (x <= xp[-1]) & (dx > 0.0)
+    return k, t, inside, safe_dx
+
+
 class WingLoadDistribution(om.ExplicitComponent):
     """
     OpenMDAO wrapper around :func:`build_q_distribution`.
@@ -108,38 +122,125 @@ class WingLoadDistribution(om.ExplicitComponent):
         )
 
     def setup_partials(self):
-        # Central + relative-step FD to keep the load-distribution derivatives clean
-        # for the gradient-based driver (see TubeSparFoamModel for rationale).
-        self.declare_partials("*", "*", method="fd", form="central", step_calc="rel_avg")
+        self.declare_partials("data:loads:wing:q_nodes", "*", method="exact")
 
-    def compute(self, inputs, outputs):
-        semi_span = 0.5 * float(inputs["data:geometry:wing:span"][0])
-        n_ult = float(inputs["mission:sizing:load_factor:ultimate"][0])
-        mass = float(inputs["optimization:variables:weight:mtow:guess"][0])
+    def _uses_vlm_shape(self, inputs):
+        return self.options["use_aero_vectors"] and bool(
+            np.max(np.abs(inputs["data:aerodynamics:wing:low_speed:CL_vector"])) > 0.0
+        )
 
-        use_aero = self.options["use_aero_vectors"]
-        y_vlm = cl_vlm = chord_vlm = None
-        if use_aero:
+    def _source_shape(self, inputs, semi_span):
+        if self._uses_vlm_shape(inputs):
+            # Sort by y in case the VLM mesh is not ascending.
             y_vlm = np.asarray(inputs["data:aerodynamics:wing:low_speed:Y_vector"])
             cl_vlm = np.asarray(inputs["data:aerodynamics:wing:low_speed:CL_vector"])
             chord_vlm = np.asarray(inputs["data:aerodynamics:wing:low_speed:chord_vector"])
-
-        if use_aero and np.max(np.abs(cl_vlm)) > 0.0:
-            # Sort by y in case the VLM mesh is not ascending; drop zero padding.
             order = np.argsort(y_vlm)
-            y_src = y_vlm[order]
-            shape_src = (cl_vlm * chord_vlm)[order]
-        else:
-            # Elliptical stand-in from geometry only.
-            y_src = np.linspace(0.0, semi_span, SPAN_MESH_POINT)
-            eta = y_src / semi_span
-            shape_src = np.sqrt(np.clip(1.0 - eta**2, 0.0, 1.0))
+            return y_vlm[order], (cl_vlm * chord_vlm)[order]
+        # Elliptical stand-in from geometry only.
+        y_src = np.linspace(0.0, semi_span, SPAN_MESH_POINT)
+        eta = y_src / semi_span
+        return y_src, np.sqrt(np.clip(1.0 - eta**2, 0.0, 1.0))
 
+    def compute(self, inputs, outputs):
+        semi_span = 0.5 * float(inputs["data:geometry:wing:span"][0])
+        y_src, shape_src = self._source_shape(inputs, semi_span)
         outputs["data:loads:wing:q_nodes"] = build_q_distribution(
             semi_span=semi_span,
             y_src=y_src,
             lift_shape_src=shape_src,
-            n_ult=n_ult,
-            mass=mass,
+            n_ult=float(inputs["mission:sizing:load_factor:ultimate"][0]),
+            mass=float(inputs["optimization:variables:weight:mtow:guess"][0]),
             n_elements=self.options["n_elements"],
         )
+
+    def compute_partials(self, inputs, partials):
+        n_elem = self.options["n_elements"]
+        n_nodes = n_elem + 1
+        span = float(inputs["data:geometry:wing:span"][0])
+        semi_span = 0.5 * span
+        n_ult = float(inputs["mission:sizing:load_factor:ultimate"][0])
+        mass = float(inputs["optimization:variables:weight:mtow:guess"][0])
+        out = "data:loads:wing:q_nodes"
+
+        q = build_q_distribution(
+            semi_span, *self._source_shape(inputs, semi_span), n_ult, mass, n_elem
+        )
+        partials[out, "mission:sizing:load_factor:ultimate"] = q / n_ult
+        partials[out, "optimization:variables:weight:mtow:guess"] = q / mass
+
+        vectors = (
+            "data:aerodynamics:wing:low_speed:Y_vector",
+            "data:aerodynamics:wing:low_speed:CL_vector",
+            "data:aerodynamics:wing:low_speed:chord_vector",
+        )
+        if not self._uses_vlm_shape(inputs):
+            # The elliptic shape scales with the span, so only the 1/(b/2) of the
+            # normalisation is left.
+            partials[out, "data:geometry:wing:span"] = -q / span
+            if self.options["use_aero_vectors"]:
+                for name in vectors:
+                    partials[out, name] = 0.0
+            return
+
+        y_vlm, cl_vlm, chord_vlm = (np.asarray(inputs[name], dtype=float) for name in vectors)
+        order = np.argsort(y_vlm)
+        y_src = y_vlm[order]
+        f_src = (cl_vlm * chord_vlm)[order]
+        eta = np.linspace(0.0, 1.0, n_nodes)
+        y_fe = semi_span * eta
+
+        k, t, inside, dx = _interp_weights(y_fe, y_src)
+        raw = np.interp(y_fe, y_src, f_src)
+        active = raw > 0.0
+        n_src = y_src.size
+        rows = np.arange(n_nodes)
+
+        # d shape / d f_src and d shape / d y_src, in the sorted order
+        d_f = np.zeros((n_nodes, n_src))
+        d_y = np.zeros((n_nodes, n_src))
+        d_f[rows, k] += np.where(inside, 1.0 - t, 0.0)
+        d_f[rows, k + 1] += np.where(inside, t, 0.0)
+        d_f[rows[y_fe < y_src[0]], 0] = 1.0
+        d_f[rows[y_fe > y_src[-1]], -1] = 1.0
+        slope = np.where(inside, (f_src[k + 1] - f_src[k]) / dx, 0.0)
+        d_y[rows, k] += slope * (t - 1.0)
+        d_y[rows, k + 1] += -slope * t
+        d_span = slope * 0.5 * eta
+        d_f *= active[:, None]
+        d_y *= active[:, None]
+        d_span *= active
+
+        shape = np.clip(raw, 0.0, None)
+        dy_fe = semi_span / n_elem
+        trap = np.ones(n_nodes)
+        trap[[0, -1]] = 0.5
+        integral = dy_fe * trap @ shape
+        target = n_ult * mass * g / 2.0
+        if integral <= 0.0:
+            partials[out, "data:geometry:wing:span"] = -q / span
+            for name in vectors:
+                partials[out, name] = 0.0
+            return
+
+        def d_q(d_shape, d_integral):
+            # q = target * shape / integral
+            return target * (d_shape / integral - np.outer(shape, d_integral) / integral**2)
+
+        d_q_f = d_q(d_f, dy_fe * trap @ d_f)
+        d_q_y = d_q(d_y, dy_fe * trap @ d_y)
+        d_integral_span = dy_fe * trap @ d_span + (trap @ shape) * 0.5 / n_elem
+        partials[out, "data:geometry:wing:span"] = d_q(
+            d_span[:, None], np.atleast_1d(d_integral_span)
+        )[:, 0]
+
+        # Back to the input order: f_src[j] = cl[order[j]] * chord[order[j]]
+        d_cl = np.zeros((n_nodes, n_src))
+        d_chord = np.zeros((n_nodes, n_src))
+        d_yv = np.zeros((n_nodes, n_src))
+        d_cl[:, order] = d_q_f * chord_vlm[order]
+        d_chord[:, order] = d_q_f * cl_vlm[order]
+        d_yv[:, order] = d_q_y
+        partials[out, vectors[0]] = d_yv
+        partials[out, vectors[1]] = d_cl
+        partials[out, vectors[2]] = d_chord
