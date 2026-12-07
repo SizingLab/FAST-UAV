@@ -48,7 +48,7 @@ class Aerodynamics(om.Group):
         parasitic_drag.add_subsystem("fuselage", FuselageParasiticDrag(), promotes=["*"])
         add_subsystem_with_deviation(
             parasitic_drag,
-            "parasitic_drag",
+            "total",
             ParasiticDrag(),
             uncertain_outputs={"data:aerodynamics:CD0": None},
         )
