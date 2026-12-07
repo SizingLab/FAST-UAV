@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from .complex_step import cs_max
+
 
 def ks_aggregate(values: np.ndarray, rho: float = 100.0) -> float:
     """
@@ -19,9 +21,9 @@ def ks_aggregate(values: np.ndarray, rho: float = 100.0) -> float:
     ``v_max`` is subtracted inside the exp for numerical stability. As
     ``rho -> inf`` the result converges to ``max(values)`` from above.
     """
-    values = np.asarray(values, dtype=float)
-    v_max = values.max()
-    return float(v_max + (1.0 / rho) * np.log(np.sum(np.exp(rho * (values - v_max)))))
+    values = np.asarray(values)
+    v_max = cs_max(values)
+    return v_max + (1.0 / rho) * np.log(np.sum(np.exp(rho * (values - v_max))))
 
 
 def tube_fibre_stress(

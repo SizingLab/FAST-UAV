@@ -30,6 +30,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from .complex_step import cs_norm
+
 # Per-node DOF order in the local/global element vector.
 DOF_PER_NODE = 6
 _GAUSS2 = np.array([-1.0, 1.0]) / np.sqrt(3.0)
@@ -49,12 +51,12 @@ def quad_local_frame(coords):
     ``xy`` (4, 2) are the node coordinates projected into the local plane
     (local z dropped; the quad is treated as flat).
     """
-    coords = np.asarray(coords, dtype=float)
+    coords = np.asarray(coords)
     # Local x along edge 0->1; normal from the two diagonals.
     ex = coords[1] - coords[0]
-    ex = ex / np.linalg.norm(ex)
+    ex = ex / cs_norm(ex)
     n = np.cross(coords[2] - coords[0], coords[3] - coords[1])
-    ez = n / np.linalg.norm(n)
+    ez = n / cs_norm(n)
     ey = np.cross(ez, ex)
     R = np.vstack([ex, ey, ez])
     xy = np.array([R[:2] @ (p - coords[0]) for p in coords])
@@ -103,12 +105,13 @@ def _membrane_stiffness(xy, E, nu, t):
             ]
         )
     )
-    K = np.zeros((8, 8))
+    dtype = np.result_type(xy, E, nu, t, float)
+    K = np.zeros((8, 8), dtype=dtype)
     for xi in _GAUSS2:
         for eta in _GAUSS2:
             _, dxi, deta = _shape_q4(xi, eta)
             dNx, dNy, detJ = _jacobian(xy, dxi, deta)
-            B = np.zeros((3, 8))
+            B = np.zeros((3, 8), dtype=dtype)
             B[0, 0::2] = dNx
             B[1, 1::2] = dNy
             B[2, 0::2] = dNy
@@ -132,10 +135,11 @@ def _plate_stiffness(xy, E, nu, t, kappa=5.0 / 6.0):
     G = E / (2.0 * (1.0 + nu))
     Ds = kappa * G * t * np.eye(2)
 
-    K = np.zeros((12, 12))
+    dtype = np.result_type(xy, E, nu, t, float)
+    K = np.zeros((12, 12), dtype=dtype)
 
     def B_bending(dNx, dNy):
-        B = np.zeros((3, 12))
+        B = np.zeros((3, 12), dtype=dtype)
         # kx = d(theta_y)/dx ; theta_y is local DOF index 2 within node block
         B[0, 2::3] = dNx
         # ky = -d(theta_x)/dy ; theta_x is index 1
@@ -146,7 +150,7 @@ def _plate_stiffness(xy, E, nu, t, kappa=5.0 / 6.0):
         return B
 
     def B_shear(N, dNx, dNy):
-        B = np.zeros((2, 12))
+        B = np.zeros((2, 12), dtype=dtype)
         # gxz = dw/dx + theta_y ; w index 0, theta_y index 2
         B[0, 0::3] = dNx
         B[0, 2::3] = N
@@ -192,7 +196,7 @@ def shell_stiffness(coords, E, nu, t, drilling_rel=1.0e-3):
     Km = _membrane_stiffness(xy, E, nu, t)
     Kp = _plate_stiffness(xy, E, nu, t)
 
-    K_loc = np.zeros((24, 24))
+    K_loc = np.zeros((24, 24), dtype=np.result_type(Km, Kp))
     # Scatter membrane (u,v -> local indices 0,1 of each node block).
     m_idx = np.array([0, 1, 6, 7, 12, 13, 18, 19])
     p_idx = np.array([2, 3, 4, 8, 9, 10, 14, 15, 16, 20, 21, 22])
@@ -206,7 +210,7 @@ def shell_stiffness(coords, E, nu, t, drilling_rel=1.0e-3):
 
     # Transform local -> global. T maps global DOFs to local (loc = T @ glob),
     # so K_glob = T^T K_loc T with T block-diagonal in R.
-    T = np.zeros((24, 24))
+    T = np.zeros((24, 24), dtype=R.dtype)
     for b in range(8):  # 8 triads (2 per node)
         T[3 * b : 3 * b + 3, 3 * b : 3 * b + 3] = R
     K_glob = T.T @ K_loc @ T
@@ -223,10 +227,10 @@ def membrane_stress(coords, E, nu, t, u_elem_global):
     bending). ``u_elem_global`` is the 24-vector of element nodal DOFs.
     """
     R, xy = quad_local_frame(coords)
-    T = np.zeros((24, 24))
+    T = np.zeros((24, 24), dtype=R.dtype)
     for b in range(8):
         T[3 * b : 3 * b + 3, 3 * b : 3 * b + 3] = R
-    u_loc = T @ np.asarray(u_elem_global, dtype=float)
+    u_loc = T @ np.asarray(u_elem_global)
 
     u_mem = u_loc[[0, 1, 6, 7, 12, 13, 18, 19]]
     u_pl = u_loc[[2, 3, 4, 8, 9, 10, 14, 15, 16, 20, 21, 22]]
@@ -237,7 +241,7 @@ def membrane_stress(coords, E, nu, t, u_elem_global):
 
     _, dxi, deta = _shape_q4(0.0, 0.0)
     dNx, dNy, _ = _jacobian(xy, dxi, deta)
-    Bm = np.zeros((3, 8))
+    Bm = np.zeros((3, 8), dtype=dNx.dtype)
     Bm[0, 0::2] = dNx
     Bm[1, 1::2] = dNy
     Bm[2, 0::2] = dNy
@@ -247,7 +251,7 @@ def membrane_stress(coords, E, nu, t, u_elem_global):
     Db = (E / (1.0 - nu**2)) * np.array(
         [[1.0, nu, 0.0], [nu, 1.0, 0.0], [0.0, 0.0, 0.5 * (1.0 - nu)]]
     )
-    Bb = np.zeros((3, 12))
+    Bb = np.zeros((3, 12), dtype=dNx.dtype)
     Bb[0, 2::3] = dNx
     Bb[1, 1::3] = -dNy
     Bb[2, 2::3] = dNy
