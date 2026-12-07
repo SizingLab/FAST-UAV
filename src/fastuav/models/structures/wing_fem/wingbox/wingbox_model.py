@@ -19,6 +19,7 @@ from .mesh import build_wingbox_mesh
 from ..buckling import column_buckling_stress, plate_buckling_stress
 from ..fe_core.assembly import assemble, node_dofs, solve_clamped
 from ..fe_core.beam_element import BeamElement3D
+from ..fe_core.complex_step import cs_abs, cs_max, cs_norm
 from ..fe_core.shell_element import membrane_stress, shell_stiffness
 from ..fe_core.stress import ks_aggregate
 
@@ -27,7 +28,7 @@ def _quad_area(p):
     """Planar quad area from its diagonals: 0.5 |d1 x d2|."""
     d1 = p[2] - p[0]
     d2 = p[3] - p[1]
-    return 0.5 * np.linalg.norm(np.cross(d1, d2))
+    return 0.5 * cs_norm(np.cross(d1, d2))
 
 
 def _taper(root, tip, eta):
@@ -93,7 +94,7 @@ def solve_wingbox(
         R = np.sqrt(A / np.pi)
         I_sec = 0.25 * np.pi * R**4
         J = 2.0 * I_sec
-        L = np.linalg.norm(nodes[e[1]] - nodes[e[0]])
+        L = cs_norm(nodes[e[1]] - nodes[e[0]])
         Kl = BeamElement3D.stiffness_matrix(L, E_cap, G_cap, A, I_sec, I_sec, J)
         T = BeamElement3D.transformation_matrix(nodes[e[0]], nodes[e[1]])
         elements.append((e, T.T @ Kl @ T))
@@ -103,7 +104,7 @@ def solve_wingbox(
 
     # --- vertical lift applied at each station's nodes ---
     y = mesh["y_stations"]
-    F = np.zeros(n_nodes * 6)
+    F = np.zeros(n_nodes * 6, dtype=np.result_type(q_stations, y, float))
     for j, snodes in enumerate(mesh["station_nodes"]):
         lo = y[j] - y[j - 1] if j > 0 else 0.0
         hi = y[j + 1] - y[j] if j < len(y) - 1 else 0.0
@@ -122,14 +123,14 @@ def solve_wingbox(
     for q, t, eta in skin_records:
         coords = nodes[list(q)]
         sigma_m, vm_t, vm_b = membrane_stress(coords, E_skin, nu, t, u[node_dofs(q)])
-        u_skin.append(max(vm_t, vm_b) / sig_skin)
+        u_skin.append(cs_max([vm_t, vm_b]) / sig_skin)
         skin_mass += _quad_area(coords) * t * rho_skin
         # Local x runs root->tip (edge 0->1), so sigma_m[0] is the spanwise
         # membrane stress; only compressed panels (sx < 0) can buckle. The
         # buckling width is the chordwise panel dimension (transverse to load).
         sx = sigma_m[0]
-        if sx < 0.0:
-            b = np.linalg.norm(coords[3] - coords[0])
+        if np.real(sx) < 0.0:
+            b = cs_norm(coords[3] - coords[0])
             sig_cr = plate_buckling_stress(E_skin, t, b, nu=nu, kc=kc_skin)
             u_skin_buck.append(-sx / sig_cr)
 
@@ -140,13 +141,13 @@ def solve_wingbox(
     for (e, A, L, T), (_, eta) in zip(cap_records, mesh["cap_beams"]):
         u_local = T @ u[node_dofs(e)]
         N = BeamElement3D.axial_force(L, E_cap, A, u_local)
-        u_cap.append(abs(N / A) / sig_cap)
+        u_cap.append(cs_abs(N / A) / sig_cap)
         cap_mass += A * L * rho_cap
-        if N < 0.0:  # only compressed caps buckle (Euler, free length = rib pitch)
+        if np.real(N) < 0.0:  # only compressed caps buckle (Euler, free length = rib pitch)
             R = np.sqrt(A / np.pi)
             I_sec = 0.25 * np.pi * R**4
             sig_cr = column_buckling_stress(E_cap, I_sec, A, L, coeff=cap_fixity)
-            u_cap_buck.append(abs(N / A) / sig_cr)
+            u_cap_buck.append(cs_abs(N / A) / sig_cr)
 
     # --- spar-web shear stress + shear buckling ---
     u_web = []
@@ -155,13 +156,13 @@ def solve_wingbox(
     for q, t, eta in web_records:
         coords = nodes[list(q)]
         sigma_m, vm_t, vm_b = membrane_stress(coords, E_web, nu, t, u[node_dofs(q)])
-        u_web.append(max(vm_t, vm_b) / sig_web)
+        u_web.append(cs_max([vm_t, vm_b]) / sig_web)
         web_mass += _quad_area(coords) * t * rho_web
         # The web carries the transverse shear: sigma_m[2] is the in-plane shear
         # (local x runs spanwise, local y vertical). Check shear buckling on the
         # panel, whose governing width is the web height (vertical edge 0->3).
-        tau = abs(sigma_m[2])
-        b = np.linalg.norm(coords[3] - coords[0])
+        tau = cs_abs(sigma_m[2])
+        b = cs_norm(coords[3] - coords[0])
         tau_cr = plate_buckling_stress(E_web, t, b, nu=nu, kc=ks_web)
         u_web_buck.append(tau / tau_cr)
 
@@ -170,7 +171,9 @@ def solve_wingbox(
 
     utilization = np.array(u_skin + u_cap + u_web)
     failure_margin = ks_aggregate(utilization, ks_rho) - 1.0
-    sigma_max = utilization.max() * min(sig_skin, sig_cap, sig_web)  # representative scale
+    sigma_max = cs_max(utilization) * min(
+        sig_skin, sig_cap, sig_web, key=np.real
+    )  # representative scale
 
     buck_list = u_skin_buck + u_cap_buck + u_web_buck
     buck_util = np.array(buck_list) if buck_list else np.array([0.0])
@@ -178,7 +181,7 @@ def solve_wingbox(
 
     # tip transverse displacement
     tip_nodes = mesh["station_nodes"][-1]
-    w_tip = float(np.max(np.abs([u[n * 6 + 2] for n in tip_nodes])))
+    w_tip = cs_max(cs_abs([u[n * 6 + 2] for n in tip_nodes]))
 
     return {
         "skin_mass": skin_mass,
@@ -189,9 +192,9 @@ def solve_wingbox(
         "buckling_margin": buckling_margin,
         "sigma_max": sigma_max,
         "w_tip": w_tip,
-        "max_skin_util": max(u_skin),
-        "max_cap_util": max(u_cap),
-        "max_web_util": max(u_web) if u_web else 0.0,
+        "max_skin_util": cs_max(u_skin),
+        "max_cap_util": cs_max(u_cap),
+        "max_web_util": cs_max(u_web) if u_web else 0.0,
     }
 
 
@@ -288,19 +291,21 @@ class WingboxModel(om.ExplicitComponent):
         self.add_output("data:loads:wing:w_tip", units="m")
 
     def setup_partials(self):
-        self.declare_partials("*", "*", method="fd")
+        # Complex step through mesh, assembly and solve: exact derivatives, where a
+        # finite-difference step cannot suit gauges spanning several decades.
+        self.declare_partials("*", "*", method="cs")
 
     def compute(self, inputs, outputs):
         opt = self.options
         nu = opt["poisson"]
-        semi_span = 0.5 * float(inputs["data:geometry:wing:span"][0])
+        semi_span = 0.5 * inputs["data:geometry:wing:span"][0]
 
         mesh = build_wingbox_mesh(
             semi_span=semi_span,
-            c_root=float(inputs["data:geometry:wing:root:chord"][0]),
-            c_tip=float(inputs["data:geometry:wing:tip:chord"][0]),
-            h_root=float(inputs["data:geometry:wing:root:thickness"][0]),
-            h_tip=float(inputs["data:geometry:wing:tip:thickness"][0]),
+            c_root=inputs["data:geometry:wing:root:chord"][0],
+            c_tip=inputs["data:geometry:wing:tip:chord"][0],
+            h_root=inputs["data:geometry:wing:root:thickness"][0],
+            h_tip=inputs["data:geometry:wing:tip:thickness"][0],
             fs_ratio=opt["fs_ratio"],
             rs_ratio=opt["rs_ratio"],
             n_span=opt["n_span"],
@@ -309,28 +314,28 @@ class WingboxModel(om.ExplicitComponent):
 
         res = solve_wingbox(
             mesh,
-            E_skin=float(inputs["data:structures:wing:skin:material:E"][0]),
+            E_skin=inputs["data:structures:wing:skin:material:E"][0],
             nu=nu,
-            rho_skin=float(inputs["data:structures:wing:skin:material:density"][0]),
-            t_skin_root=float(inputs["data:structures:wing:skin:thickness:root"][0]),
-            t_skin_tip=float(inputs["data:structures:wing:skin:thickness:tip"][0]),
-            t_rib=float(inputs["data:structures:wing:ribs:thickness"][0]),
-            rho_rib=float(inputs["data:weight:airframe:wing:ribs:density"][0]),
-            E_cap=float(inputs["data:structures:wing:spar:material:E"][0]),
+            rho_skin=inputs["data:structures:wing:skin:material:density"][0],
+            t_skin_root=inputs["data:structures:wing:skin:thickness:root"][0],
+            t_skin_tip=inputs["data:structures:wing:skin:thickness:tip"][0],
+            t_rib=inputs["data:structures:wing:ribs:thickness"][0],
+            rho_rib=inputs["data:weight:airframe:wing:ribs:density"][0],
+            E_cap=inputs["data:structures:wing:spar:material:E"][0],
             nu_cap=nu,
-            rho_cap=float(inputs["data:weight:airframe:wing:spar:density"][0]),
-            A_cap_root=float(inputs["data:structures:wing:spar:cap_area:root"][0]),
-            A_cap_tip=float(inputs["data:structures:wing:spar:cap_area:tip"][0]),
-            sig_skin=float(inputs["data:structures:wing:skin:material:stress:max"][0]),
-            sig_cap=float(inputs["data:structures:wing:spar:material:stress:max"][0]),
-            q_stations=np.asarray(inputs["data:loads:wing:q_nodes"], dtype=float),
+            rho_cap=inputs["data:weight:airframe:wing:spar:density"][0],
+            A_cap_root=inputs["data:structures:wing:spar:cap_area:root"][0],
+            A_cap_tip=inputs["data:structures:wing:spar:cap_area:tip"][0],
+            sig_skin=inputs["data:structures:wing:skin:material:stress:max"][0],
+            sig_cap=inputs["data:structures:wing:spar:material:stress:max"][0],
+            q_stations=np.asarray(inputs["data:loads:wing:q_nodes"]),
             ks_rho=opt["ks_rho"],
             # Spar web: same material as the caps, with its own taperable gauge.
-            t_web_root=float(inputs["data:structures:wing:spar:web_thickness:root"][0]),
-            t_web_tip=float(inputs["data:structures:wing:spar:web_thickness:tip"][0]),
-            E_web=float(inputs["data:structures:wing:spar:material:E"][0]),
-            rho_web=float(inputs["data:weight:airframe:wing:spar:density"][0]),
-            sig_web=float(inputs["data:structures:wing:spar:material:stress:max"][0]),
+            t_web_root=inputs["data:structures:wing:spar:web_thickness:root"][0],
+            t_web_tip=inputs["data:structures:wing:spar:web_thickness:tip"][0],
+            E_web=inputs["data:structures:wing:spar:material:E"][0],
+            rho_web=inputs["data:weight:airframe:wing:spar:density"][0],
+            sig_web=inputs["data:structures:wing:spar:material:stress:max"][0],
             kc_skin=opt["kc_skin"],
             cap_fixity=opt["cap_fixity"],
             ks_web=opt["ks_web"],
