@@ -145,6 +145,22 @@ def test_model_integrity(architecture, spec_name):
 
 
 @pytest.mark.parametrize("architecture", list(ARCHITECTURES))
+def test_coupling_solver_converges(architecture):
+    """A single evaluation must converge the discipline coupling, not stop after one pass."""
+    workdir = tempfile.mkdtemp(prefix=f"fastuav_nlbgs_{architecture}_")
+    try:
+        conf = _make_configuration(architecture, {}, workdir)
+        problem = oad.FASTOADProblemConfigurator(conf).get_problem(read_inputs=True)
+        problem.setup()
+        solver = problem.model.nonlinear_solver
+        solver.options["err_on_non_converge"] = True
+        problem.run_model()
+        assert solver._iter_count > 1, f"{architecture}: coupling solved in a single pass"
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+
+
+@pytest.mark.parametrize("architecture", list(ARCHITECTURES))
 @pytest.mark.parametrize("spec_name", list(SPECS))
 def test_mdo_convergence(architecture, spec_name):
     """The full design optimization must converge to a feasible optimum."""
