@@ -24,8 +24,8 @@ import openmdao.api as om
 import pandas as pd
 from stdatm import Atmosphere
 
-from fastuav.command.api import string_to_array
 from fastuav.models.geometry.profiles.get_profile import get_profile
+from fastuav.utils.arrays import string_to_array
 
 from ...constants import MACH_NB_PTS, POLAR_POINT_COUNT, SPAN_MESH_POINT
 

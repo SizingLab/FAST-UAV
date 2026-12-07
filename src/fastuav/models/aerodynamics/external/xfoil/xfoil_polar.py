@@ -31,9 +31,9 @@ from fastoad._utils.resource_management.copy import copy_resource
 from openmdao.components.external_code_comp import ExternalCodeComp
 from openmdao.utils.file_wrap import InputFileGenerator
 
-from fastuav.command.api import string_to_array
 from fastuav.models.aerodynamics.external.xfoil import xfoil699
 from fastuav.models.geometry.profiles.get_profile import get_profile
+from fastuav.utils.arrays import string_to_array
 
 from . import resources as local_resources
 from ...constants import (
