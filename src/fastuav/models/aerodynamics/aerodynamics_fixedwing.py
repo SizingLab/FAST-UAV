@@ -112,7 +112,6 @@ class AerodynamicsHighSpeed(om.Group):
             ComputeAeroVLM(
                 low_speed_aero=False,
                 result_folder_path=self.options["result_folder_path"],
-                # compute_mach_interpolation=True,
                 airfoil_folder_path=self.options["airfoil_folder_path"],
                 wing_airfoil_file=self.options["wing_airfoil"],
                 htp_airfoil_file=self.options["htp_airfoil"],
@@ -286,7 +285,6 @@ class WingParasiticDrag(om.ExplicitComponent):
         propulsion_id = self.options["propulsion_id"]
         tc_ratio = inputs["data:geometry:wing:tc"]
         c_MAC_w = inputs["data:geometry:wing:MAC:length"]
-        # S_w = inputs["data:geometry:wing:surface"]
         V_cruise = inputs["mission:sizing:main_route:cruise:speed:%s" % propulsion_id]
         altitude_cruise = inputs["mission:sizing:main_route:cruise:altitude"]
         dISA = inputs["mission:sizing:dISA"]
@@ -305,11 +303,7 @@ class WingParasiticDrag(om.ExplicitComponent):
         FF_w = 1 + 0.6 / 0.3 * tc_ratio + 100 * tc_ratio**4
         dFF_dtc = 2.0 + 400 * tc_ratio**3
 
-        # Wetted area
-        # S_wet_w = 2 * S_w
-        # S_ref = S_w
-
-        # CD_0_wing = (cf_wing * FF_w * S_wet_w) / S_ref = cf_wing * FF_w * 2
+        # CD0_wing = cf_wing * FF_w * S_wet_w / S_ref, with S_wet_w = 2 * S_ref
         out = "data:aerodynamics:CD0:wing"
 
         # dCD0/dtc_ratio = cf_wing * dFF/dtc
@@ -327,7 +321,6 @@ class WingParasiticDrag(om.ExplicitComponent):
         )
 
         # Atmospheric partials (stdatm derivatives)
-        # atm = AtmosphereWithPartials(altitude_cruise, dISA, altitude_in_feet=False)
         dnu_dh = atm.partial_kinematic_viscosity_altitude
 
         # dISA uses fixed-pressure convention in stdatm: dnu/d(dISA) ≈ -nu/T
@@ -464,7 +457,6 @@ class TailParasiticDrag(om.ExplicitComponent):
         )
 
         # Atmospheric partials
-        # datm = AtmosphereWithPartials(altitude_cruise, dISA, altitude_in_feet=False)
         dnu_dh = atm.partial_kinematic_viscosity_altitude
         da_dh = atm.partial_speed_of_sound_altitude
 
@@ -612,7 +604,6 @@ class FuselageParasiticDrag(om.ExplicitComponent):
         ) / S_ref
 
         # Atmospheric partials
-        # datm = AtmosphereWithPartials(altitude_cruise, dISA, altitude_in_feet=False)
         dnu_dh = atm.partial_kinematic_viscosity_altitude
 
         # dCD0/daltitude = dcf/dnu * dnu/dh * S_wet * FF / S_ref
