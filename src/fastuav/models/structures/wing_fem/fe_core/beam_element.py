@@ -26,6 +26,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from .complex_step import cs_norm
+
 # ---------------------------------------------------------------------------
 # Cross-section properties (tubular spar, exact thick-walled formula)
 # ---------------------------------------------------------------------------
@@ -177,7 +179,7 @@ class BeamElement3D(BeamElementBase):
         Iz -> bending in the local x-y plane (v, theta_z).
         Iy -> bending in the local x-z plane (w, theta_y).
         """
-        K = np.zeros((12, 12))
+        K = np.zeros((12, 12), dtype=np.result_type(L, E, G, A, Iy, Iz, J, float))
 
         ax = E * A / L  # axial
         gj = G * J / L  # torsion
@@ -251,25 +253,25 @@ class BeamElement3D(BeamElementBase):
         3x3 direction-cosine block is repeated 4 times along the diagonal (one
         per translational/rotational triad at each node).
         """
-        xi = np.asarray(xi, dtype=float)
-        xj = np.asarray(xj, dtype=float)
+        xi = np.asarray(xi)
+        xj = np.asarray(xj)
         ex = xj - xi
-        L = np.linalg.norm(ex)
-        if L == 0.0:
+        L = cs_norm(ex)
+        if np.real(L) == 0.0:
             raise ValueError("Zero-length 3D beam element.")
         ex = ex / L
 
         up = np.array([0.0, 0.0, 1.0]) if up is None else np.asarray(up, float)
         # If the element is (nearly) parallel to `up`, pick another reference.
-        if abs(np.dot(ex, up)) > 0.99:
+        if abs(np.real(np.dot(ex, up))) > 0.99:
             up = np.array([0.0, 1.0, 0.0])
 
         ey = np.cross(up, ex)
-        ey = ey / np.linalg.norm(ey)
+        ey = ey / cs_norm(ey)
         ez = np.cross(ex, ey)
 
         R = np.vstack([ex, ey, ez])  # rows are local axes in global coords
-        T = np.zeros((12, 12))
+        T = np.zeros((12, 12), dtype=R.dtype)
         for b in range(4):
             T[3 * b : 3 * b + 3, 3 * b : 3 * b + 3] = R
         return T
