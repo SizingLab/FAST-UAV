@@ -28,7 +28,8 @@ def assemble(n_nodes, elements):
     square of size ``len(node_ids) * 6``.
     """
     n_dof = n_nodes * DOF_PER_NODE
-    K = np.zeros((n_dof, n_dof))
+    elements = list(elements)
+    K = np.zeros((n_dof, n_dof), dtype=np.result_type(float, *(K_e for _, K_e in elements)))
     for node_ids, K_e in elements:
         dofs = node_dofs(node_ids)
         K[np.ix_(dofs, dofs)] += K_e
@@ -46,7 +47,7 @@ def solve_clamped(K, F, fixed_dofs):
     fixed[np.asarray(fixed_dofs, dtype=int)] = True
     free = np.where(~fixed)[0]
 
-    u = np.zeros(n_dof)
+    u = np.zeros(n_dof, dtype=np.result_type(K, F))
     Kff = K[np.ix_(free, free)]
     try:
         u[free] = np.linalg.solve(Kff, F[free])

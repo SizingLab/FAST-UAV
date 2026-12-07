@@ -54,10 +54,11 @@ def build_wingbox_mesh(
     def nid(j, i, surf):
         return j * block + surf * (n_chord + 1) + i
 
-    nodes = np.zeros((n_nodes, 3))
+    dtype = np.result_type(semi_span, c_root, c_tip, h_root, h_tip, float)
+    nodes = np.zeros((n_nodes, 3), dtype=dtype)
     y_stations = np.linspace(0.0, semi_span, n_span + 1)
     for j, y in enumerate(y_stations):
-        eta = y / semi_span if semi_span > 0 else 0.0
+        eta = y / semi_span if np.real(semi_span) > 0 else 0.0
         c = c_root + (c_tip - c_root) * eta
         h = h_root + (h_tip - h_root) * eta
         x_front, x_rear = fs_ratio * c, rs_ratio * c
@@ -67,7 +68,9 @@ def build_wingbox_mesh(
             nodes[nid(j, i, 1)] = (x, y, -0.5 * h)
 
     def eta_of(ids):
-        return float(np.mean(nodes[list(ids), 1])) / semi_span if semi_span > 0 else 0.0
+        # A span fraction fixed by the topology: real, even under complex step.
+        span = np.real(semi_span)
+        return float(np.mean(np.real(nodes[list(ids), 1]))) / span if span > 0 else 0.0
 
     skin_quads, rib_quads, web_quads, cap_beams = [], [], [], []
 

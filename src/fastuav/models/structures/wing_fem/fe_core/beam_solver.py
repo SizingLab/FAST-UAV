@@ -35,17 +35,18 @@ def solve_bending_beam(y_nodes, EI_mid, q_nodes, element_class=BeamElement2D):
     dict with 'u' (nodal DOFs), 'M_bending' (per-element midpoint moment [N*m]),
     and 'w_tip' (tip transverse displacement [m]).
     """
-    y_nodes = np.asarray(y_nodes, dtype=float)
-    EI_mid = np.asarray(EI_mid, dtype=float)
-    q_nodes = np.asarray(q_nodes, dtype=float)
+    y_nodes = np.asarray(y_nodes)
+    EI_mid = np.asarray(EI_mid)
+    q_nodes = np.asarray(q_nodes)
+    dtype = np.result_type(y_nodes, EI_mid, q_nodes, float)
 
     n_nodes = y_nodes.size
     n_elem = n_nodes - 1
     dpn = element_class.dof_per_node
     n_dof = dpn * n_nodes
 
-    K = np.zeros((n_dof, n_dof))
-    F = np.zeros(n_dof)
+    K = np.zeros((n_dof, n_dof), dtype=dtype)
+    F = np.zeros(n_dof, dtype=dtype)
 
     for e in range(n_elem):
         L = y_nodes[e + 1] - y_nodes[e]
@@ -58,10 +59,10 @@ def solve_bending_beam(y_nodes, EI_mid, q_nodes, element_class=BeamElement2D):
 
     # Clamp the root node (all its DOFs).
     free = np.arange(dpn, n_dof)
-    u = np.zeros(n_dof)
+    u = np.zeros(n_dof, dtype=dtype)
     u[free] = np.linalg.solve(K[np.ix_(free, free)], F[free])
 
-    M_bending = np.zeros(n_elem)
+    M_bending = np.zeros(n_elem, dtype=dtype)
     for e in range(n_elem):
         L = y_nodes[e + 1] - y_nodes[e]
         i0, i1 = e * dpn, (e + 2) * dpn
