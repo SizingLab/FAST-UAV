@@ -647,7 +647,7 @@ class XfoilPolar(ExternalCodeComp):
                     # If values relative to alpha vector, performs interpolation with shared
                     # vector
                     # Justification: There are some values which are not alpha dependant (cl max, cl min, cd min) and thus are not interpolated with alpha but directly with reynolds. For these values, we don't want to interpolate with the shared alpha vector but directly with the reynolds ratio.
-                    # TODO: Is this really necessary? Having a different alpha implies having a different Reynolds for example look at naca4412_30S.csv vs naca23018_20S.csv
+                    # TODO: Is this really necessary? Having a different alpha implies having a different Reynolds (compare the alpha ranges of the polars stored in resources/)
                     if np.size(lower_value) == len(alpha_lower):
                         lower_value = np.interp(
                             alpha_shared,
