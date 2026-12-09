@@ -157,7 +157,7 @@ class ParasiticDrag(om.ExplicitComponent):
         self.add_output("data:aerodynamics:CD0", units=None, lower=0.0)
 
     def setup_partials(self):
-        self.declare_partials("*", "*", method="exact")
+        self.declare_partials("*", "*", val=1.0)
 
     def compute(self, inputs, outputs):
         outputs["data:aerodynamics:CD0"] = (
@@ -166,12 +166,6 @@ class ParasiticDrag(om.ExplicitComponent):
             + inputs["data:aerodynamics:CD0:tail:vertical"]
             + inputs["data:aerodynamics:CD0:fuselage"]
         )
-
-    def compute_partials(self, inputs, partials, discrete_inputs=None):
-        partials["data:aerodynamics:CD0", "data:aerodynamics:CD0:wing"] = 1.0
-        partials["data:aerodynamics:CD0", "data:aerodynamics:CD0:tail:horizontal"] = 1.0
-        partials["data:aerodynamics:CD0", "data:aerodynamics:CD0:tail:vertical"] = 1.0
-        partials["data:aerodynamics:CD0", "data:aerodynamics:CD0:fuselage"] = 1.0
 
 
 class ParasiticDragConstraintVLM(om.ExplicitComponent):
@@ -765,10 +759,7 @@ class InducedDragConstantVLM(om.ExplicitComponent):
         self.add_output("data:aerodynamics:CDi:K", units=None, lower=0.0)
 
     def setup_partials(self):
-        self.declare_partials("*", "*", method="exact")
+        self.declare_partials("*", "*", val=1.0)
 
     def compute(self, inputs, outputs):
         outputs["data:aerodynamics:CDi:K"] = inputs["data:aerodynamics:wing:cruise:CDi:k"]
-
-    def compute_partials(self, inputs, partials, discrete_inputs=None):
-        partials["data:aerodynamics:CDi:K", "data:aerodynamics:wing:cruise:CDi:k"] = 1.0
