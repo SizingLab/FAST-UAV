@@ -17,7 +17,7 @@ Computes Mach number and unitary Reynolds.
 
 import numpy as np
 import openmdao.api as om
-from stdatm import Atmosphere
+from stdatm import AtmosphereWithPartials
 
 
 class ComputeUnitReynolds(om.ExplicitComponent):
@@ -42,97 +42,55 @@ class ComputeUnitReynolds(om.ExplicitComponent):
             self.add_output("data:aerodynamics:cruise:unit_reynolds", units="m**-1")
 
     def setup_partials(self):
-        self.declare_partials("*", "*", method="exact")
+        if self.options["low_speed_aero"]:
+            # Sea level: both outputs are linear in the approach speed.
+            atm = AtmosphereWithPartials(0.0)
+            self.declare_partials(
+                "data:aerodynamics:low_speed:mach",
+                "data:TLAR:v_approach",
+                val=1.0 / atm.speed_of_sound,
+            )
+            self.declare_partials(
+                "data:aerodynamics:low_speed:unit_reynolds",
+                "data:TLAR:v_approach",
+                val=1.0 / atm.kinematic_viscosity,
+            )
+        else:
+            self.declare_partials("*", "*", method="exact")
 
     def compute(self, inputs, outputs, discrete_inputs=None, discrete_outputs=None):
         if self.options["low_speed_aero"]:
-            altitude = 0.0
-            mach = inputs["data:TLAR:v_approach"] / Atmosphere(altitude).speed_of_sound
+            regime = "low_speed"
+            atm = AtmosphereWithPartials(0.0)
+            atm.true_airspeed = inputs["data:TLAR:v_approach"]
         else:
-            altitude = float(inputs["mission:sizing:main_route:cruise:altitude"][0])
-            mach = (
-                inputs["mission:sizing:main_route:cruise:speed:fixedwing"]
-                / Atmosphere(altitude, altitude_in_feet=False).speed_of_sound
-            )
+            regime = "cruise"
+            altitude = inputs["mission:sizing:main_route:cruise:altitude"].item()
+            atm = AtmosphereWithPartials(altitude, altitude_in_feet=False)
+            atm.true_airspeed = inputs["mission:sizing:main_route:cruise:speed:fixedwing"]
 
-        atm = Atmosphere(altitude, altitude_in_feet=False)
-        atm.mach = mach
-        unit_reynolds = atm.unitary_reynolds
-
-        if self.options["low_speed_aero"]:
-            outputs["data:aerodynamics:low_speed:mach"] = mach
-            outputs["data:aerodynamics:low_speed:unit_reynolds"] = unit_reynolds
-        else:
-            outputs["data:aerodynamics:cruise:mach"] = mach
-            outputs["data:aerodynamics:cruise:unit_reynolds"] = unit_reynolds
+        outputs["data:aerodynamics:%s:mach" % regime] = atm.mach
+        outputs["data:aerodynamics:%s:unit_reynolds" % regime] = atm.unitary_reynolds
 
     def compute_partials(self, inputs, partials, discrete_inputs=None):
-        from stdatm import Atmosphere as AtmIsa
-        from stdatm import AtmosphereWithPartials
-
         if self.options["low_speed_aero"]:
-            # Low-speed case: altitude = 0 (sea level)
-            V = inputs["data:TLAR:v_approach"]
-            altitude = 0.0
+            return  # constant partials, declared in setup_partials
 
-            atm = AtmIsa(altitude)
-            a = atm.speed_of_sound
-            rho = atm.density
-            mu = atm.dynamic_viscosity
+        speed = "mission:sizing:main_route:cruise:speed:fixedwing"
+        altitude = "mission:sizing:main_route:cruise:altitude"
+        atm = AtmosphereWithPartials(inputs[altitude].item(), altitude_in_feet=False)
+        atm.true_airspeed = inputs[speed]
 
-            mach = V / a
+        # mach = V / a
+        partials["data:aerodynamics:cruise:mach", speed] = 1.0 / atm.speed_of_sound
+        partials["data:aerodynamics:cruise:mach", altitude] = (
+            -atm.mach / atm.speed_of_sound * atm.partial_speed_of_sound_altitude
+        )
 
-            # dMach/dV_approach = 1/a
-            partials["data:aerodynamics:low_speed:mach", "data:TLAR:v_approach"] = 1.0 / a
-
-            # dunit_reynolds/dV_approach = rho/mu
-            partials["data:aerodynamics:low_speed:unit_reynolds", "data:TLAR:v_approach"] = rho / mu
-
-        else:
-            # Cruise case: altitude and speed are inputs
-            V = inputs["mission:sizing:main_route:cruise:speed:fixedwing"]
-            altitude = float(inputs["mission:sizing:main_route:cruise:altitude"][0])
-
-            atm = AtmIsa(altitude, altitude_in_feet=False)
-            a = atm.speed_of_sound
-            rho = atm.density
-            mu = atm.dynamic_viscosity
-            T = atm.temperature
-
-            mach = V / a
-            _unit_reynolds = rho * V / mu
-
-            # dMach/dV = 1/a
-            partials[
-                "data:aerodynamics:cruise:mach", "mission:sizing:main_route:cruise:speed:fixedwing"
-            ] = 1.0 / a
-
-            # dMach/daltitude = -V * (da/daltitude) / a^2 = -mach * (da/daltitude) / a
-            datm = AtmosphereWithPartials(altitude, 0.0, altitude_in_feet=False)
-            da_dh = datm.partial_speed_of_sound_altitude
-            partials[
-                "data:aerodynamics:cruise:mach", "mission:sizing:main_route:cruise:altitude"
-            ] = -mach * da_dh / a
-
-            # dunit_reynolds/dV = rho/mu
-            partials[
-                "data:aerodynamics:cruise:unit_reynolds",
-                "mission:sizing:main_route:cruise:speed:fixedwing",
-            ] = rho / mu
-
-            # dunit_reynolds/daltitude = d(rho/mu)/daltitude * V
-            # d(rho/mu)/daltitude = (drho/dh * mu - rho * dmu/dh) / mu^2
-            drho_dh = datm.partial_density_altitude
-
-            # dmu/dh = mu * (1.5/T - 1/(T+S)) * dT/dh
-            # where dT/dh = -L (temperature lapse rate = -0.0065 K/m)
-            S_sutherland = 110.4
-            L = 0.0065  # K/m
-            dmu_dT = mu * (1.5 / T - 1.0 / (T + S_sutherland))
-            dmu_dh = dmu_dT * (-L)
-
-            d_rho_over_mu_dh = (drho_dh * mu - rho * dmu_dh) / (mu**2)
-            partials[
-                "data:aerodynamics:cruise:unit_reynolds",
-                "mission:sizing:main_route:cruise:altitude",
-            ] = d_rho_over_mu_dh * V
+        # unit_reynolds = V / nu
+        partials["data:aerodynamics:cruise:unit_reynolds", speed] = 1.0 / atm.kinematic_viscosity
+        partials["data:aerodynamics:cruise:unit_reynolds", altitude] = (
+            -atm.unitary_reynolds
+            / atm.kinematic_viscosity
+            * atm.partial_kinematic_viscosity_altitude
+        )
