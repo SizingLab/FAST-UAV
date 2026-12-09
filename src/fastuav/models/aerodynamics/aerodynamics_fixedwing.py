@@ -182,7 +182,20 @@ class ParasiticDragConstraintVLM(om.ExplicitComponent):
         self.add_output("optimization:constraints:aerodynamics:CDi:K:consistency", units=None)
 
     def setup_partials(self):
-        self.declare_partials("*", "*", method="exact")
+        # Each constraint only depends on its own guess and estimate.
+        self.declare_partials(
+            "optimization:constraints:aerodynamics:CD0:consistency",
+            ["optimization:variables:aerodynamics:CD0:guess", "data:aerodynamics:CD0"],
+            method="exact",
+        )
+        self.declare_partials(
+            "optimization:constraints:aerodynamics:CDi:K:consistency",
+            [
+                "optimization:variables:aerodynamics:CDi:K:guess",
+                "data:aerodynamics:wing:cruise:CDi:k",
+            ],
+            method="exact",
+        )
 
     def compute(self, inputs, outputs):
         CD_0_guess = inputs["optimization:variables:aerodynamics:CD0:guess"]
@@ -208,9 +221,7 @@ class ParasiticDragConstraintVLM(om.ExplicitComponent):
         ] = 1 / CD_0_com
         partials[
             "optimization:constraints:aerodynamics:CD0:consistency", "data:aerodynamics:CD0"
-        ] = (  # , "data:aerodynamics:CD0"#data:aerodynamics:aircraft:cruise:CD0
-            -CD_0_guess / CD_0_com**2
-        )
+        ] = -CD_0_guess / CD_0_com**2
         partials[
             "optimization:constraints:aerodynamics:CDi:K:consistency",
             "optimization:variables:aerodynamics:CDi:K:guess",
@@ -242,7 +253,19 @@ class WingParasiticDrag(om.ExplicitComponent):
         self.add_output("data:aerodynamics:CD0:wing", units=None, lower=0.0)
 
     def setup_partials(self):
-        self.declare_partials("*", "*", method="exact")
+        # The wing surface cancels out (wetted area over reference area): no partial for it.
+        propulsion_id = self.options["propulsion_id"]
+        self.declare_partials(
+            "data:aerodynamics:CD0:wing",
+            [
+                "data:geometry:wing:tc",
+                "data:geometry:wing:MAC:length",
+                "mission:sizing:main_route:cruise:speed:%s" % propulsion_id,
+                "mission:sizing:main_route:cruise:altitude",
+                "mission:sizing:dISA",
+            ],
+            method="exact",
+        )
 
     def compute(self, inputs, outputs):
         # Geometry
@@ -302,9 +325,6 @@ class WingParasiticDrag(om.ExplicitComponent):
 
         # dCD0/dtc_ratio = cf_wing * dFF/dtc
         partials[out, "data:geometry:wing:tc"] = cf_wing * dFF_dtc * 2
-
-        # dCD0/dS_w: CD0 = cf*FF*2 (independent of S_w), so = 0
-        partials[out, "data:geometry:wing:surface"] = 0.0
 
         # dCD0/dc_MAC = dcf/dc_MAC * FF_w * 2
         partials[out, "data:geometry:wing:MAC:length"] = dcf["dL"] * FF_w * 2
