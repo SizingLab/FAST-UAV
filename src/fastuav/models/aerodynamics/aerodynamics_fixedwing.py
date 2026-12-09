@@ -177,7 +177,7 @@ class ParasiticDragConstraintVLM(om.ExplicitComponent):
         self.add_input("optimization:variables:aerodynamics:CD0:guess", val=np.nan, units=None)
         self.add_input("data:aerodynamics:CD0", val=np.nan, units=None)
         self.add_input("optimization:variables:aerodynamics:CDi:K:guess", val=np.nan, units=None)
-        self.add_input("data:aerodynamics:wing:cruise:CDi:k", val=np.nan, units=None)
+        self.add_input("data:aerodynamics:wing:cruise:CDi:K", val=np.nan, units=None)
         self.add_output("optimization:constraints:aerodynamics:CD0:consistency", units=None)
         self.add_output("optimization:constraints:aerodynamics:CDi:K:consistency", units=None)
 
@@ -192,7 +192,7 @@ class ParasiticDragConstraintVLM(om.ExplicitComponent):
             "optimization:constraints:aerodynamics:CDi:K:consistency",
             [
                 "optimization:variables:aerodynamics:CDi:K:guess",
-                "data:aerodynamics:wing:cruise:CDi:k",
+                "data:aerodynamics:wing:cruise:CDi:K",
             ],
             method="exact",
         )
@@ -201,7 +201,7 @@ class ParasiticDragConstraintVLM(om.ExplicitComponent):
         CD_0_guess = inputs["optimization:variables:aerodynamics:CD0:guess"]
         k_CD_i_guess = inputs["optimization:variables:aerodynamics:CDi:K:guess"]
         CD_0_com = inputs["data:aerodynamics:CD0"]
-        k_CD_i = inputs["data:aerodynamics:wing:cruise:CDi:k"]
+        k_CD_i = inputs["data:aerodynamics:wing:cruise:CDi:K"]
 
         CD0_cnstr = (CD_0_guess - CD_0_com) / CD_0_com
         k_cnstr = (k_CD_i_guess - k_CD_i) / k_CD_i
@@ -213,7 +213,7 @@ class ParasiticDragConstraintVLM(om.ExplicitComponent):
         CD_0_guess = inputs["optimization:variables:aerodynamics:CD0:guess"]
         CD_0_com = inputs["data:aerodynamics:CD0"]
         k_CD_i_guess = inputs["optimization:variables:aerodynamics:CDi:K:guess"]
-        k_CD_i = inputs["data:aerodynamics:wing:cruise:CDi:k"]
+        k_CD_i = inputs["data:aerodynamics:wing:cruise:CDi:K"]
 
         partials[
             "optimization:constraints:aerodynamics:CD0:consistency",
@@ -228,7 +228,7 @@ class ParasiticDragConstraintVLM(om.ExplicitComponent):
         ] = 1 / k_CD_i
         partials[
             "optimization:constraints:aerodynamics:CDi:K:consistency",
-            "data:aerodynamics:wing:cruise:CDi:k",
+            "data:aerodynamics:wing:cruise:CDi:K",
         ] = -k_CD_i_guess / k_CD_i**2
 
 
@@ -769,17 +769,17 @@ class InducedDragConstantVLM(om.ExplicitComponent):
     Induced drag constant from the VLM analysis.
 
     The VLM publishes the wing induced drag coefficient as
-    ``data:aerodynamics:wing:cruise:CDi:k``, while the sizing scenarios and the mission
+    ``data:aerodynamics:wing:cruise:CDi:K``, while the sizing scenarios and the mission
     analysis consume the aircraft-level ``data:aerodynamics:CDi:K``. Both denote the same
     quantity in the ``CD = CD_0 + K * CL**2`` drag polar, so the VLM value is passed through.
     """
 
     def setup(self):
-        self.add_input("data:aerodynamics:wing:cruise:CDi:k", val=np.nan, units=None)
+        self.add_input("data:aerodynamics:wing:cruise:CDi:K", val=np.nan, units=None)
         self.add_output("data:aerodynamics:CDi:K", units=None, lower=0.0)
 
     def setup_partials(self):
         self.declare_partials("*", "*", val=1.0)
 
     def compute(self, inputs, outputs):
-        outputs["data:aerodynamics:CDi:K"] = inputs["data:aerodynamics:wing:cruise:CDi:k"]
+        outputs["data:aerodynamics:CDi:K"] = inputs["data:aerodynamics:wing:cruise:CDi:K"]
