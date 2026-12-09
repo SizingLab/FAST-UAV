@@ -164,81 +164,56 @@ class ComputeLocalReynolds(om.ExplicitComponent):
         self.options.declare("low_speed_aero", default=False, types=bool)
 
     def setup(self):
-        if self.options["low_speed_aero"]:
-            self.add_input("data:aerodynamics:low_speed:unit_reynolds", val=np.nan, units="m**-1")
-        else:
-            self.add_input("data:aerodynamics:cruise:unit_reynolds", val=np.nan, units="m**-1")
+        regime = "low_speed" if self.options["low_speed_aero"] else "cruise"
+        self.add_input("data:aerodynamics:%s:unit_reynolds" % regime, val=np.nan, units="m**-1")
         self.add_input("data:geometry:wing:MAC:length", val=np.nan, units="m")
         self.add_input("data:geometry:tail:horizontal:MAC:length", val=np.nan, units="m")
 
-        if self.options["low_speed_aero"]:
-            self.add_output("data:aerodynamics:wing:low_speed:reynolds")
-            self.add_output("data:aerodynamics:horizontal_tail:low_speed:reynolds")
-        else:
-            self.add_output("data:aerodynamics:wing:cruise:reynolds")
-            self.add_output("data:aerodynamics:horizontal_tail:cruise:reynolds")
+        self.add_output("data:aerodynamics:wing:%s:reynolds" % regime)
+        self.add_output("data:aerodynamics:horizontal_tail:%s:reynolds" % regime)
 
     def setup_partials(self):
-        self.declare_partials("*", "*", method="exact")
+        # Each Reynolds number only depends on the unit Reynolds and on its own chord.
+        regime = "low_speed" if self.options["low_speed_aero"] else "cruise"
+        unit_reynolds = "data:aerodynamics:%s:unit_reynolds" % regime
+        self.declare_partials(
+            "data:aerodynamics:wing:%s:reynolds" % regime,
+            [unit_reynolds, "data:geometry:wing:MAC:length"],
+            method="exact",
+        )
+        self.declare_partials(
+            "data:aerodynamics:horizontal_tail:%s:reynolds" % regime,
+            [unit_reynolds, "data:geometry:tail:horizontal:MAC:length"],
+            method="exact",
+        )
 
     def compute(self, inputs, outputs, discrete_inputs=None, discrete_outputs=None):
-        if self.options["low_speed_aero"]:
-            outputs["data:aerodynamics:wing:low_speed:reynolds"] = (
-                inputs["data:aerodynamics:low_speed:unit_reynolds"]
-                * inputs["data:geometry:wing:MAC:length"]
-            )
-            outputs["data:aerodynamics:horizontal_tail:low_speed:reynolds"] = (
-                inputs["data:aerodynamics:low_speed:unit_reynolds"]
-                * inputs[
-                    "data:geometry:tail:horizontal:MAC:length"
-                ]  # * inputs["data:geometry:horizontal_tail:MAC:length"]
-            )
-        else:
-            outputs["data:aerodynamics:wing:cruise:reynolds"] = (
-                inputs["data:aerodynamics:cruise:unit_reynolds"]
-                * inputs["data:geometry:wing:MAC:length"]
-            )
-            outputs["data:aerodynamics:horizontal_tail:cruise:reynolds"] = (
-                inputs["data:aerodynamics:cruise:unit_reynolds"]
-                * inputs[
-                    "data:geometry:tail:horizontal:MAC:length"
-                ]  # * inputs["data:geometry:horizontal_tail:MAC:length"]
-            )
+        regime = "low_speed" if self.options["low_speed_aero"] else "cruise"
+        Re_unit = inputs["data:aerodynamics:%s:unit_reynolds" % regime]
+
+        outputs["data:aerodynamics:wing:%s:reynolds" % regime] = (
+            Re_unit * inputs["data:geometry:wing:MAC:length"]
+        )
+        outputs["data:aerodynamics:horizontal_tail:%s:reynolds" % regime] = (
+            Re_unit * inputs["data:geometry:tail:horizontal:MAC:length"]
+        )
 
     def compute_partials(self, inputs, partials, discrete_inputs=None):
-        if self.options["low_speed_aero"]:
-            Re_unit = inputs["data:aerodynamics:low_speed:unit_reynolds"]
-            c_MAC_w = inputs["data:geometry:wing:MAC:length"]
-            c_MAC_ht = inputs["data:geometry:tail:horizontal:MAC:length"]
+        regime = "low_speed" if self.options["low_speed_aero"] else "cruise"
+        unit_reynolds = "data:aerodynamics:%s:unit_reynolds" % regime
+        Re_unit = inputs[unit_reynolds]
+        c_MAC_w = inputs["data:geometry:wing:MAC:length"]
+        c_MAC_ht = inputs["data:geometry:tail:horizontal:MAC:length"]
 
-            # Wing Reynolds: Re_w = Re_unit * c_MAC_w
-            out_w = "data:aerodynamics:wing:low_speed:reynolds"
-            partials[out_w, "data:aerodynamics:low_speed:unit_reynolds"] = c_MAC_w
-            partials[out_w, "data:geometry:wing:MAC:length"] = Re_unit
-            partials[out_w, "data:geometry:tail:horizontal:MAC:length"] = 0.0
+        # Wing Reynolds: Re_w = Re_unit * c_MAC_w
+        out_w = "data:aerodynamics:wing:%s:reynolds" % regime
+        partials[out_w, unit_reynolds] = c_MAC_w
+        partials[out_w, "data:geometry:wing:MAC:length"] = Re_unit
 
-            # Horizontal tail Reynolds: Re_ht = Re_unit * c_MAC_ht
-            out_ht = "data:aerodynamics:horizontal_tail:low_speed:reynolds"
-            partials[out_ht, "data:aerodynamics:low_speed:unit_reynolds"] = c_MAC_ht
-            partials[out_ht, "data:geometry:wing:MAC:length"] = 0.0
-            partials[out_ht, "data:geometry:tail:horizontal:MAC:length"] = Re_unit
-
-        else:
-            Re_unit = inputs["data:aerodynamics:cruise:unit_reynolds"]
-            c_MAC_w = inputs["data:geometry:wing:MAC:length"]
-            c_MAC_ht = inputs["data:geometry:tail:horizontal:MAC:length"]
-
-            # Wing Reynolds: Re_w = Re_unit * c_MAC_w
-            out_w = "data:aerodynamics:wing:cruise:reynolds"
-            partials[out_w, "data:aerodynamics:cruise:unit_reynolds"] = c_MAC_w
-            partials[out_w, "data:geometry:wing:MAC:length"] = Re_unit
-            partials[out_w, "data:geometry:tail:horizontal:MAC:length"] = 0.0
-
-            # Horizontal tail Reynolds: Re_ht = Re_unit * c_MAC_ht
-            out_ht = "data:aerodynamics:horizontal_tail:cruise:reynolds"
-            partials[out_ht, "data:aerodynamics:cruise:unit_reynolds"] = c_MAC_ht
-            partials[out_ht, "data:geometry:wing:MAC:length"] = 0.0
-            partials[out_ht, "data:geometry:tail:horizontal:MAC:length"] = Re_unit
+        # Horizontal tail Reynolds: Re_ht = Re_unit * c_MAC_ht
+        out_ht = "data:aerodynamics:horizontal_tail:%s:reynolds" % regime
+        partials[out_ht, unit_reynolds] = c_MAC_ht
+        partials[out_ht, "data:geometry:tail:horizontal:MAC:length"] = Re_unit
 
 
 class _ComputeAeroVLM(VLMSimpleGeometry):
