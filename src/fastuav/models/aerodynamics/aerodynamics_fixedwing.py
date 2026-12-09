@@ -287,14 +287,14 @@ class WingParasiticDrag(om.ExplicitComponent):
         cf_wing = AirframeAerodynamicsModel.friction_flatplate(V_cruise, c_MAC_w, nu_air, a_air)
 
         # Form drag factor
-        FF_w = 1 + 0.6 / 0.3 * tc_ratio + 100 * tc_ratio**4
+        ff_w = 1 + 0.6 / 0.3 * tc_ratio + 100 * tc_ratio**4
         # * (1.34 * (V_cruise / a_air) ** 0.18)  # compressibility effects
 
         # Wetted area
         S_wet_w = 2 * S_w
 
         # Parasitic drag coefficient
-        CD_0_wing = (cf_wing * FF_w * S_wet_w) / S_ref
+        CD_0_wing = (cf_wing * ff_w * S_wet_w) / S_ref
 
         outputs["data:aerodynamics:CD0:wing"] = CD_0_wing
 
@@ -316,22 +316,22 @@ class WingParasiticDrag(om.ExplicitComponent):
             V_cruise, c_MAC_w, nu_air, a_air
         )
 
-        # Form factor: FF_w = 1 + 0.6/0.3 * tc + 100*tc^4 = 1 + 2*tc + 100*tc^4
-        FF_w = 1 + 0.6 / 0.3 * tc_ratio + 100 * tc_ratio**4
-        dFF_dtc = 2.0 + 400 * tc_ratio**3
+        # Form factor: ff_w = 1 + 0.6/0.3 * tc + 100*tc^4 = 1 + 2*tc + 100*tc^4
+        ff_w = 1 + 0.6 / 0.3 * tc_ratio + 100 * tc_ratio**4
+        dff_dtc = 2.0 + 400 * tc_ratio**3
 
-        # CD0_wing = cf_wing * FF_w * S_wet_w / S_ref, with S_wet_w = 2 * S_ref
+        # CD0_wing = cf_wing * ff_w * S_wet_w / S_ref, with S_wet_w = 2 * S_ref
         out = "data:aerodynamics:CD0:wing"
 
         # dCD0/dtc_ratio = cf_wing * dFF/dtc
-        partials[out, "data:geometry:wing:tc"] = cf_wing * dFF_dtc * 2
+        partials[out, "data:geometry:wing:tc"] = cf_wing * dff_dtc * 2
 
-        # dCD0/dc_MAC = dcf/dc_MAC * FF_w * 2
-        partials[out, "data:geometry:wing:MAC:length"] = dcf["dL"] * FF_w * 2
+        # dCD0/dc_MAC = dcf/dc_MAC * ff_w * 2
+        partials[out, "data:geometry:wing:MAC:length"] = dcf["dL"] * ff_w * 2
 
-        # dCD0/dV_cruise = dcf/dV * FF_w * 2
+        # dCD0/dV_cruise = dcf/dV * ff_w * 2
         partials[out, "mission:sizing:main_route:cruise:speed:%s" % propulsion_id] = (
-            dcf["dV"] * FF_w * 2
+            dcf["dV"] * ff_w * 2
         )
 
         # Atmospheric partials (stdatm derivatives)
@@ -343,10 +343,10 @@ class WingParasiticDrag(om.ExplicitComponent):
         dnu_ddISA = (nu_air / T) * (2.5 - T / (T + S_sutherland))
 
         partials[out, "mission:sizing:main_route:cruise:altitude"] = (
-            (dcf["dnu"] * dnu_dh) * FF_w * 2
+            (dcf["dnu"] * dnu_dh) * ff_w * 2
         )
 
-        partials[out, "mission:sizing:dISA"] = (dcf["dnu"] * dnu_ddISA) * FF_w * 2
+        partials[out, "mission:sizing:dISA"] = (dcf["dnu"] * dnu_ddISA) * ff_w * 2
 
 
 class TailParasiticDrag(om.ExplicitComponent):
@@ -397,7 +397,7 @@ class TailParasiticDrag(om.ExplicitComponent):
         cf_tail = AirframeAerodynamicsModel.friction_flatplate(V_cruise, c_MAc_t, nu_air, a_air)
 
         # Form drag factors TODO: add sweep @ 0.3
-        FF_tail = (1 + 0.6 / 0.3 * tc_ratio + 100 * tc_ratio**4) * (
+        ff_tail = (1 + 0.6 / 0.3 * tc_ratio + 100 * tc_ratio**4) * (
             1.34 * (V_cruise / a_air) ** 0.18
         )
 
@@ -405,7 +405,7 @@ class TailParasiticDrag(om.ExplicitComponent):
         S_wet_t = 2 * S_t
 
         # Parasitic drag coefficient
-        CD_0_tail = (cf_tail * FF_tail * S_wet_t) / S_ref
+        CD_0_tail = (cf_tail * ff_tail * S_wet_t) / S_ref
 
         outputs["data:aerodynamics:CD0:tail:%s" % tail] = CD_0_tail
 
@@ -436,10 +436,10 @@ class TailParasiticDrag(om.ExplicitComponent):
 
         Mach = V_cruise / a_air
         F_comp = 1.34 * (Mach**0.18)
-        FF_tail = F_form * F_comp
+        ff_tail = F_form * F_comp
 
         # Derivatives of form factor wrt tc
-        dFF_dtc = dF_form_dtc * F_comp
+        dff_dtc = dF_form_dtc * F_comp
 
         # Derivatives of compressibility factor wrt V and a
         # F_comp = 1.34 * (V/a)^0.18, so dF_comp/dV = 0.18 * F_comp / V
@@ -450,24 +450,24 @@ class TailParasiticDrag(om.ExplicitComponent):
         out = "data:aerodynamics:CD0:tail:%s" % tail
 
         # dCD0/dtc_ratio = cf * dFF/dtc * 2*S_t/S_ref
-        partials[out, "data:geometry:wing:tc"] = cf_tail * dFF_dtc * 2 * S_t / S_ref
+        partials[out, "data:geometry:wing:tc"] = cf_tail * dff_dtc * 2 * S_t / S_ref
 
         # dCD0/dS_t = cf * FF * 2 / S_ref
-        partials[out, "data:geometry:tail:%s:surface" % tail] = cf_tail * FF_tail * 2 / S_ref
+        partials[out, "data:geometry:tail:%s:surface" % tail] = cf_tail * ff_tail * 2 / S_ref
 
         # dCD0/dS_ref = -cf * FF * 2*S_t / S_ref^2
-        partials[out, "data:geometry:wing:surface"] = -cf_tail * FF_tail * 2 * S_t / (S_ref**2)
+        partials[out, "data:geometry:wing:surface"] = -cf_tail * ff_tail * 2 * S_t / (S_ref**2)
 
         # dCD0/dc_MAC = dcf/dc_MAC * FF * 2*S_t/S_ref
         partials[out, "data:geometry:tail:%s:MAC:length" % tail] = (
-            dcf["dL"] * FF_tail * 2 * S_t / S_ref
+            dcf["dL"] * ff_tail * 2 * S_t / S_ref
         )
 
         # dCD0/dV = (dcf/dV * FF + cf * dFF/dV) * 2*S_t/S_ref
         # where dFF/dV = F_form * dF_comp/dV
-        dFF_dV = F_form * dF_comp_dV
+        dff_dV = F_form * dF_comp_dV
         partials[out, "mission:sizing:main_route:cruise:speed:%s" % propulsion_id] = (
-            (dcf["dV"] * FF_tail + cf_tail * dFF_dV) * 2 * S_t / S_ref
+            (dcf["dV"] * ff_tail + cf_tail * dff_dV) * 2 * S_t / S_ref
         )
 
         # Atmospheric partials
@@ -475,11 +475,11 @@ class TailParasiticDrag(om.ExplicitComponent):
         da_dh = atm.partial_speed_of_sound_altitude
 
         # dFF/dh = F_form * dF_comp/da * da/dh
-        dFF_dh = F_form * dF_comp_da * da_dh
+        dff_dh = F_form * dF_comp_da * da_dh
 
         # dCD0/dh = (dcf/dnu*dnu/dh + cf*dFF/dh) * FF * 2*S_t/S_ref
         partials[out, "mission:sizing:main_route:cruise:altitude"] = (
-            (dcf["dnu"] * dnu_dh * FF_tail + cf_tail * dFF_dh) * 2 * S_t / S_ref
+            (dcf["dnu"] * dnu_dh * ff_tail + cf_tail * dff_dh) * 2 * S_t / S_ref
         )
 
         # dISA partials (Sutherland correction for kinematic viscosity)
@@ -489,11 +489,11 @@ class TailParasiticDrag(om.ExplicitComponent):
         da_ddISA = 0.5 * a_air / T
 
         # dFF/d(dISA) = F_form * dF_comp/da * da/d(dISA)
-        dFF_ddISA = F_form * dF_comp_da * da_ddISA
+        dff_ddISA = F_form * dF_comp_da * da_ddISA
 
         # dCD0/d(dISA) = (dcf/dnu*dnu/d(dISA) + cf*dFF/d(dISA)) * FF * 2*S_t/S_ref
         partials[out, "mission:sizing:dISA"] = (
-            (dcf["dnu"] * dnu_ddISA * FF_tail + cf_tail * dFF_ddISA) * 2 * S_t / S_ref
+            (dcf["dnu"] * dnu_ddISA * ff_tail + cf_tail * dff_ddISA) * 2 * S_t / S_ref
         )
 
 
@@ -542,7 +542,7 @@ class FuselageParasiticDrag(om.ExplicitComponent):
         cf_fus = AirframeAerodynamicsModel.friction_flatplate(V_cruise, l_fus, nu_air, a_air)
 
         # Form drag factors
-        FF_fus = 1 + 60 / lmbda_f**3 + lmbda_f / 400
+        ff_fus = 1 + 60 / lmbda_f**3 + lmbda_f / 400
 
         # Wetted areas
         S_wet_fus = (
@@ -550,7 +550,7 @@ class FuselageParasiticDrag(om.ExplicitComponent):
         )
 
         # Parasitic drag coefficient
-        CD_0_fus = (cf_fus * S_wet_fus * FF_fus) / S_ref
+        CD_0_fus = (cf_fus * S_wet_fus * ff_fus) / S_ref
 
         outputs["data:aerodynamics:CD0:fuselage"] = CD_0_fus
 
@@ -575,8 +575,8 @@ class FuselageParasiticDrag(om.ExplicitComponent):
         )
 
         # Form factor
-        FF_fus = 1 + 60 / (lmbda_f**3) + lmbda_f / 400
-        dFF_dlambda = -180 / (lmbda_f**4) + 1 / 400
+        ff_fus = 1 + 60 / (lmbda_f**3) + lmbda_f / 400
+        dff_dlambda = -180 / (lmbda_f**4) + 1 / 400
 
         # Wetted area components
         f1 = (1 - 2 / lmbda_f) ** (2 / 3)
@@ -596,25 +596,25 @@ class FuselageParasiticDrag(om.ExplicitComponent):
 
         # dCD0/dl_fus = (dcf/dl_fus * S_wet * FF + cf * dS_wet/dl_fus * FF) / S_ref
         partials[out, "data:geometry:fuselage:length"] = (
-            dcf["dL"] * S_wet_fus * FF_fus + cf_fus * dS_wet_dl_fus * FF_fus
+            dcf["dL"] * S_wet_fus * ff_fus + cf_fus * dS_wet_dl_fus * ff_fus
         ) / S_ref
 
         # dCD0/dd_fus_mid = cf * dS_wet/dd_mid * FF / S_ref
         partials[out, "data:geometry:fuselage:diameter:mid"] = (
-            cf_fus * dS_wet_dd_mid * FF_fus
+            cf_fus * dS_wet_dd_mid * ff_fus
         ) / S_ref
 
         # dCD0/dlambda_f = (cf * dS_wet/dlambda * FF + cf * S_wet * dFF/dlambda) / S_ref
         partials[out, "data:geometry:fuselage:fineness"] = (
-            cf_fus * dS_wet_dlambda * FF_fus + cf_fus * S_wet_fus * dFF_dlambda
+            cf_fus * dS_wet_dlambda * ff_fus + cf_fus * S_wet_fus * dff_dlambda
         ) / S_ref
 
         # dCD0/dS_ref = -(cf * S_wet * FF) / S_ref^2
-        partials[out, "data:geometry:wing:surface"] = -(cf_fus * S_wet_fus * FF_fus) / (S_ref**2)
+        partials[out, "data:geometry:wing:surface"] = -(cf_fus * S_wet_fus * ff_fus) / (S_ref**2)
 
         # dCD0/dV_cruise = dcf/dV * S_wet * FF / S_ref
         partials[out, "mission:sizing:main_route:cruise:speed:%s" % propulsion_id] = (
-            dcf["dV"] * S_wet_fus * FF_fus
+            dcf["dV"] * S_wet_fus * ff_fus
         ) / S_ref
 
         # Atmospheric partials
@@ -622,7 +622,7 @@ class FuselageParasiticDrag(om.ExplicitComponent):
 
         # dCD0/daltitude = dcf/dnu * dnu/dh * S_wet * FF / S_ref
         partials[out, "mission:sizing:main_route:cruise:altitude"] = (
-            dcf["dnu"] * dnu_dh * S_wet_fus * FF_fus
+            dcf["dnu"] * dnu_dh * S_wet_fus * ff_fus
         ) / S_ref
 
         # dISA partials (Sutherland correction)
@@ -631,7 +631,7 @@ class FuselageParasiticDrag(om.ExplicitComponent):
         dnu_ddISA = (nu_air / T) * (2.5 - T / (T + S_sutherland))
 
         # dCD0/d(dISA) = dcf/dnu * dnu/d(dISA) * S_wet * FF / S_ref
-        partials[out, "mission:sizing:dISA"] = (dcf["dnu"] * dnu_ddISA * S_wet_fus * FF_fus) / S_ref
+        partials[out, "mission:sizing:dISA"] = (dcf["dnu"] * dnu_ddISA * S_wet_fus * ff_fus) / S_ref
 
 
 class ParasiticDragConstraint(om.ExplicitComponent):
