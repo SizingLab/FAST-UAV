@@ -47,9 +47,8 @@ with::
     then stop. The output XML always reflects the last completed iteration.
 """
 
-import os
-import os.path as pth
 import time
+from pathlib import Path
 from typing import Dict, List, Tuple
 
 import numpy as np
@@ -101,10 +100,9 @@ def request_stop(stop_file: str = _STOP_FILE_DEFAULT):
     and CSV, then stop. Much more reliable than Jupyter's "Interrupt Kernel"
     button, which can get swallowed by C extensions.
     """
-    stop_path = pth.abspath(stop_file)
-    os.makedirs(pth.dirname(stop_path), exist_ok=True)
-    with open(stop_path, "w") as f:
-        f.write("stop requested\n")
+    stop_path = Path(stop_file).resolve()
+    stop_path.parent.mkdir(parents=True, exist_ok=True)
+    stop_path.write_text("stop requested\n")
     print(f"[stop] Created {stop_path} — optimisation will halt after the current iteration.")
 
 
@@ -124,7 +122,7 @@ class _SnapshotXmlRecorder(_RecorderBase):
         super().__init__()
         self._problem = problem
         self._output_path = output_path
-        self._stop_file = pth.abspath(stop_file)
+        self._stop_file = Path(stop_file).resolve()
         self._verbose = verbose
         self._iter_count = 0
 
@@ -146,9 +144,9 @@ class _SnapshotXmlRecorder(_RecorderBase):
                 print(f"[snapshot] iter {self._iter_count}: write_outputs failed: {exc!r}")
 
         # 2. Check for stop file
-        if pth.isfile(self._stop_file):
+        if self._stop_file.is_file():
             try:
-                os.remove(self._stop_file)
+                self._stop_file.unlink()
             except OSError:
                 pass
             if self._verbose:
@@ -202,7 +200,7 @@ def parse_optim_vars(
 
     Robust to missing keys: if a section is absent, returns an empty list.
     """
-    if not pth.isfile(configuration_file):
+    if not Path(configuration_file).is_file():
         raise FileNotFoundError(f"YAML configuration not found: {configuration_file}")
 
     with open(configuration_file) as f:
@@ -307,17 +305,16 @@ def optimize_problem_with_logging(
         )
 
     # Ensure log folder exists
-    log_dir = pth.dirname(pth.abspath(log_path))
-    os.makedirs(log_dir, exist_ok=True)
-    recorder_path = pth.abspath(log_path).replace(".csv", "_cases.sql")
+    log_path = Path(log_path).resolve()
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    recorder_path = str(log_path).replace(".csv", "_cases.sql")
     # OpenMDAO appends to existing sqlite databases — wipe it first
-    if pth.isfile(recorder_path):
-        os.remove(recorder_path)
+    Path(recorder_path).unlink(missing_ok=True)
 
     # Clean up any leftover stop file from a previous run
-    stop_path = pth.abspath(stop_file)
-    if pth.isfile(stop_path):
-        os.remove(stop_path)
+    stop_path = Path(stop_file).resolve()
+    if stop_path.is_file():
+        stop_path.unlink()
         if verbose:
             print(f"[logger] Removed stale stop file: {stop_path}")
 
@@ -326,8 +323,8 @@ def optimize_problem_with_logging(
     problem = conf.get_problem(read_inputs=True, auto_scaling=auto_scaling)
 
     # Handle overwrite the same way oad.optimize_problem does
-    outputs_path = pth.abspath(problem.output_file_path)
-    if (not overwrite) and pth.exists(outputs_path):
+    outputs_path = Path(problem.output_file_path).resolve()
+    if (not overwrite) and outputs_path.exists():
         raise FileExistsError(f"Output file {outputs_path} exists. Use overwrite=True to bypass.")
 
     # ---- 3. Attach the recorder BEFORE setup() ----
@@ -408,7 +405,7 @@ def optimize_problem_with_logging(
         try:
             from fastoad.io import VariableIO
 
-            writer = VariableIO(outputs_path)
+            writer = VariableIO(str(outputs_path))
             variables = problem.model.get_io_metadata(iotypes=("output",), return_rel_names=False)
             from fastoad.openmdao.variables import VariableList
 
@@ -453,7 +450,7 @@ def _cases_to_dataframe(
     verbose: bool = True,
 ) -> pd.DataFrame:
     """Read an SQLite recorder file and return a tidy DataFrame."""
-    if not pth.isfile(recorder_path):
+    if not Path(recorder_path).is_file():
         if verbose:
             print(f"[logger] No recorder file at {recorder_path}")
         return pd.DataFrame()
@@ -609,7 +606,7 @@ def check_yaml_against_csv(
     Useful for catching schema drift between runs. Call this before re-running
     or re-plotting to detect whether the existing CSV is still valid.
     """
-    if not pth.isfile(csv_path):
+    if not Path(csv_path).is_file():
         raise FileNotFoundError(f"CSV not found: {csv_path}")
 
     parsed = parse_optim_vars(configuration_file)
@@ -876,7 +873,7 @@ def plot_iteration_log(
     """
     import matplotlib.pyplot as plt
 
-    if not pth.isfile(log_path):
+    if not Path(log_path).is_file():
         raise FileNotFoundError(
             f"Log file not found: {log_path}\n"
             "Did optimize_problem_with_logging run successfully? "
@@ -992,7 +989,7 @@ def plot_iteration_log_interactive(
             "Or use the static plot_iteration_log() instead."
         ) from exc
 
-    if not pth.isfile(log_path):
+    if not Path(log_path).is_file():
         raise FileNotFoundError(f"Log file not found: {log_path}")
 
     df = pd.read_csv(log_path)
