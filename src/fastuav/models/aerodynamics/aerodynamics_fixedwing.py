@@ -31,7 +31,9 @@ class AirframeAerodynamicsModel:
         return cf_turb
 
     @staticmethod
-    def friction_flatplate_derivatives(V_air, L, nu_air, a_air):
+    def friction_flatplate_derivatives(
+        V_air: np.ndarray, L: np.ndarray, nu_air: np.ndarray, a_air: np.ndarray
+    ) -> dict[str, np.ndarray]:
         """
         Partials of friction coefficient wrt (V_air, L, nu_air, a_air).
         Returns a dict with keys: 'dV', 'dL', 'dnu'
