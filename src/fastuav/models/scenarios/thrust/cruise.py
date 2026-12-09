@@ -5,15 +5,10 @@ Cruise scenarios
 import numpy as np
 import openmdao.api as om
 from scipy.constants import g
-from stdatm import AtmosphereSI, AtmosphereWithPartials
+from stdatm import AtmosphereWithPartials
 
 from fastuav.constants import FW_PROPULSION, MR_PROPULSION
 from fastuav.models.scenarios.thrust.flight_models import MultirotorFlightModel
-
-# ISA troposphere constants (consistent with the stdatm temperature model:
-# T = T0 - L * altitude + dISA)
-T0 = 288.15  # [K] sea-level standard temperature
-L = 0.0065  # [K/m] troposphere temperature lapse rate
 
 
 class MultirotorCruiseThrust(om.ExplicitComponent):
@@ -189,7 +184,7 @@ class FixedwingCruiseThrust_VLM(om.ExplicitComponent):
         V_cruise = inputs["mission:sizing:main_route:cruise:speed:%s" % propulsion_id]
         altitude_cruise = inputs["mission:sizing:main_route:cruise:altitude"]
         dISA = inputs["mission:sizing:dISA"]
-        atm = AtmosphereSI(altitude_cruise, dISA)
+        atm = AtmosphereWithPartials(altitude_cruise, dISA, altitude_in_feet=False)
         atm.true_airspeed = V_cruise
         q_cruise = atm.dynamic_pressure
 
@@ -223,22 +218,15 @@ class FixedwingCruiseThrust_VLM(om.ExplicitComponent):
         V_cruise = inputs["mission:sizing:main_route:cruise:speed:%s" % propulsion_id]
         altitude_cruise = inputs["mission:sizing:main_route:cruise:altitude"]
         dISA = inputs["mission:sizing:dISA"]
-        atm = AtmosphereSI(altitude_cruise, dISA)
+        atm = AtmosphereWithPartials(altitude_cruise, dISA, altitude_in_feet=False)
         atm.true_airspeed = V_cruise
         q_cruise = atm.dynamic_pressure
         rho = atm.density
 
-        # ===== DENSITY DERIVATIVES (Analytic, Troposphere) =====
-        # Temperature profile: T = T0 - L * h + dISA
-        # Density varies as: rho ∝ (T/T0)^(g/RL - 1) --> (g/(R*L) - 1) ≈ -5.256 for ISA
-        from stdatm import AtmosphereWithPartials
-
-        datm = AtmosphereWithPartials(altitude_cruise, dISA, altitude_in_feet=False)
-        # d(rho)/d(h):   chain rule through T
-        # d(rho)/d(h) = d(rho)/d(T) * d(T)/d(h) = (g/(R*L) - 1) * rho / T * (-L)
-        drho_dh = datm.partial_density_altitude  # d(rho)/d(altitude)
-        # d(rho)/d(dISA): stdatm treats dISA as a pure temperature offset at fixed pressure
-        drho_ddISA = -rho / (T0 - L * altitude_cruise + dISA)
+        # Density derivatives
+        drho_dh = atm.partial_density_altitude
+        # stdatm treats dISA as a temperature offset at fixed pressure, so rho varies as 1 / T
+        drho_ddISA = -rho / atm.temperature
 
         # Weight
         m_uav_guess = inputs["optimization:variables:weight:mtow:guess"]
@@ -254,7 +242,6 @@ class FixedwingCruiseThrust_VLM(om.ExplicitComponent):
         TW_cruise = (
             q_cruise * CD_0_guess / WS + K / q_cruise * WS
         )  # thrust-to-weight ratio in cruise conditions [-]
-        TW_cruise * Weight / Npro  # [N] Thrust per propeller for cruise
 
         partials[out_id_1, "optimization:variables:aerodynamics:CD0:guess"] = (
             q_cruise / WS * Weight / Npro
