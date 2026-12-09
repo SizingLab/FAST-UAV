@@ -33,6 +33,33 @@ DEFAULT_NX = 19
 DEFAULT_NY1 = 3
 DEFAULT_NY2 = 14
 
+# Scalar inputs the cached results depend on: all of them but the two reference areas, which
+# only enter through the tail to wing area ratio and are handled by _rescale_results().
+_CACHE_KEY_INPUTS = (
+    "data:geometry:wing:sweep_25",
+    "optimization:variables:geometry:wing:lambda",
+    "optimization:variables:geometry:wing:AR",
+    "data:geometry:wing:kink:span_ratio",
+    "data:geometry:wing:MAC:length",
+    "data:geometry:wing:root:chord",
+    "data:geometry:wing:tip:chord",
+    "data:geometry:wing:span",
+    "data:geometry:flap:span_ratio",
+    "data:geometry:flap:chord_ratio",
+    "data:geometry:tail:horizontal:sweep_25",
+    "data:geometry:tail:horizontal:lambda",
+    "optimization:variables:geometry:tail:horizontal:AR",
+    "data:geometry:tail:horizontal:span",
+    "data:geometry:tail:horizontal:MAC:length",
+    "data:geometry:tail:horizontal:root:chord",
+    "data:geometry:tail:horizontal:tip:chord",
+    "data:geometry:fuselage:diameter:mid",
+    "data:geometry:wing:dihedral",
+    "data:geometry:wing:twist",
+)
+# Enough for a design point and the finite-difference steps around it.
+_CACHE_MAX_SIZE = 64
+
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -62,8 +89,8 @@ class VLMSimpleGeometry(om.ExplicitComponent):
         self.saved_wing_0 = None
         self.saved_wing_aoa = None
 
-        # In-memory cache of VLM results keyed by rounded planform geometry + Mach
-        # (geometry_set minus area_ratio). Replaces the old on-disk cache, whose folder
+        # In-memory cache of VLM results keyed by the scalar inputs, the Mach number and the
+        # angle of attack (see _CACHE_KEY_INPUTS). Replaces the old on-disk cache, whose folder
         # scan grew every iteration and slowed the optimization down.
         self._aero_cache = {}
 
@@ -211,38 +238,20 @@ class VLMSimpleGeometry(om.ExplicitComponent):
         sref_htp = scalarize(inputs["data:geometry:tail:horizontal:surface"])
 
         area_ratio = sref_htp / sref_wing
-        sweep25_wing = scalarize(inputs["data:geometry:wing:sweep_25"])
-        taper_ratio_wing = scalarize(inputs["optimization:variables:geometry:wing:lambda"])
         aspect_ratio_wing = scalarize(inputs["optimization:variables:geometry:wing:AR"])
-        sweep25_htp = scalarize(inputs["data:geometry:tail:horizontal:sweep_25"])
         aspect_ratio_htp = scalarize(inputs["optimization:variables:geometry:tail:horizontal:AR"])
-        taper_ratio_htp = scalarize(
-            inputs["data:geometry:tail:horizontal:lambda"]
-        )  # assume same profile as wing
         dihedral_angle = scalarize(inputs["data:geometry:wing:dihedral"])
-        twist_angle = scalarize(inputs["data:geometry:wing:twist"])
-        geometry_set = np.around(
-            np.array(
-                [
-                    sweep25_wing,
-                    taper_ratio_wing,
-                    aspect_ratio_wing,
-                    dihedral_angle,
-                    twist_angle,
-                    sweep25_htp,
-                    taper_ratio_htp,
-                    aspect_ratio_htp,
-                    mach,
-                    area_ratio,
-                ]
-            ),
-            decimals=6,
-        )
 
-        # Cache lookup. Key omits area_ratio (last element): the raw VLM result is
-        # independent of it, so one run is reused for any area_ratio via _rescale_results().
+        # Cache lookup. The key holds the unrounded value of every input the result depends on:
+        # the mesh is built from the span, the chords and the fuselage diameter, and a
+        # finite-difference step on any of them must miss the cache, otherwise the partial is
+        # zero. The area ratio is left out: the raw VLM result is independent of it, so one run
+        # is reused for any area ratio via _rescale_results().
         # Miss -> run the full VLM and store; hit -> no VLM, just rescale the stored result.
-        geometry_key = tuple(geometry_set[:-1].tolist())
+        geometry_key = tuple(scalarize(inputs[name]) for name in _CACHE_KEY_INPUTS) + (
+            mach,
+            float(aoa_angle),
+        )
         cached = self._aero_cache.get(geometry_key)
 
         # Cache miss: run the VLM
@@ -359,8 +368,10 @@ class VLMSimpleGeometry(om.ExplicitComponent):
                 np.array(y_vector_htp).tolist(),
                 np.array(cl_vector_htp).tolist(),
                 scalarize(coef_k_htp),
-                scalarize(sref_wing),
             ]
+            if len(self._aero_cache) >= _CACHE_MAX_SIZE:
+                # Drop the oldest result: every finite-difference step stores one.
+                del self._aero_cache[next(iter(self._aero_cache))]
             self._aero_cache[geometry_key] = (results, area_ratio)
 
         # Cache hit: reuse, rescaled to current area_ratio / reference area (no VLM run)
@@ -382,7 +393,7 @@ class VLMSimpleGeometry(om.ExplicitComponent):
                 y_vector_htp,
                 cl_vector_htp,
                 coef_k_htp,
-            ) = self._rescale_results(stored_results, sref_wing, area_ratio, saved_area_ratio)
+            ) = self._rescale_results(stored_results, area_ratio, saved_area_ratio)
 
         return (
             cl_0_wing,
@@ -402,35 +413,27 @@ class VLMSimpleGeometry(om.ExplicitComponent):
             coef_k_htp,
         )
 
-    def _rescale_results(self, results, sref_wing, area_ratio, saved_area_ratio):
+    def _rescale_results(self, results, area_ratio, saved_area_ratio):
         """
-        Adapt a cached VLM result to the current geometry WITHOUT re-running the VLM.
+        Adapt a cached VLM result to the current reference areas WITHOUT re-running the VLM.
 
-        The cached coefficients are scale-invariant for a fixed planform, so only the
-        dimensional quantities change: HTP terms scale linearly with the area ratio,
-        wing span/chord vectors with sqrt of the reference-area ratio.
+        A cache hit means the same mesh, so the wing results are returned as stored. Only the
+        tail to wing area ratio can differ, and the HTP terms scale linearly with it.
 
-        Note: this assumes the key (planform + Mach) captures everything the VLM depends
-        on. Fuselage-width effects (k_fus, root junction) are NOT in the key, so a hit is
-        slightly stale if the fuselage diameter moves — inherited from the old cache.
-
-        :param results: raw cached results (16 entries, last = saved reference area)
-        :param sref_wing: current wing reference area
+        :param results: raw cached results (15 entries)
         :param area_ratio: current tail/wing area ratio
         :param saved_area_ratio: area ratio at which the cached result was computed
-        :return: 15-element aerodynamic results tuple, rescaled to current geometry
+        :return: 15-element aerodynamic results tuple, rescaled to the current area ratio
         """
-        saved_area_wing = scalarize(results[15])
         area_scale = area_ratio / saved_area_ratio
-        span_scale = np.sqrt(sref_wing / saved_area_wing)
 
         cl_0_wing = scalarize(results[0])
         cl_x_wing = scalarize(results[1])
         cl_alpha_wing = scalarize(results[2])
         cm_0_wing = scalarize(results[3])
-        y_vector_wing = np.array(results[4]) * span_scale
+        y_vector_wing = np.array(results[4])
         cl_vector_wing = np.array(results[5])
-        chord_vector_wing = np.array(results[6]) * span_scale
+        chord_vector_wing = np.array(results[6])
         coef_k_wing = scalarize(results[7])
         cl_0_htp = scalarize(results[8]) * area_scale
         cl_aoa_htp = scalarize(results[9]) * area_scale
