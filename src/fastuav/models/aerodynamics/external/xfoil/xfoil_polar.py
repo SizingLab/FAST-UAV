@@ -582,9 +582,8 @@ class XfoilPolar(om.ExternalCodeComp):
                 near_mach.append(saved_mach_list[index])
                 distance_to_mach.append(abs(saved_mach_list[index] - mach))
         if not near_mach:
-            index_mach = np.where(data_saved.loc["mach", :].to_numpy() == str(mach))[
-                0
-            ]  # TODO: I would change it to = []
+            # No saved Mach is close enough, so none can match it exactly either
+            index_mach = np.array([], dtype=int)
         else:
             selected_mach_index = distance_to_mach.index(min(distance_to_mach))
             index_mach = np.where(saved_mach_list == near_mach[selected_mach_index])[0]
@@ -637,9 +636,9 @@ class XfoilPolar(om.ExternalCodeComp):
                     ).astype(float)
 
                     # If values relative to alpha vector, performs interpolation with shared
-                    # vector
-                    # Justification: There are some values which are not alpha dependant (cl max, cl min, cd min) and thus are not interpolated with alpha but directly with reynolds. For these values, we don't want to interpolate with the shared alpha vector but directly with the reynolds ratio.
-                    # TODO: Is this really necessary? Having a different alpha implies having a different Reynolds (compare the alpha ranges of the polars stored in resources/)
+                    # vector, so that the lower and upper values have the same length. The
+                    # values that do not depend on alpha (cl max, cl min, cd min) are
+                    # interpolated with the Reynolds ratio only.
                     if np.size(lower_value) == len(alpha_lower):
                         lower_value = np.interp(
                             alpha_shared,
