@@ -263,7 +263,7 @@ class _ComputeAeroVLM(VLMSimpleGeometry):
             self.add_output("data:aerodynamics:wing:cruise:CL_ref")
             self.add_output("data:aerodynamics:wing:cruise:CL_alpha", units="rad**-1")
             self.add_output("data:aerodynamics:wing:cruise:CM0_clean")
-            self.add_output("data:aerodynamics:wing:cruise:CDi:k")
+            self.add_output("data:aerodynamics:wing:cruise:CDi:K")
             self.add_output("data:aerodynamics:horizontal_tail:cruise:CL0")
             self.add_output("data:aerodynamics:tail:horizontal:cruise:CL_alpha", units="rad**-1")
             self.add_output(
@@ -333,7 +333,7 @@ class _ComputeAeroVLM(VLMSimpleGeometry):
             outputs["data:aerodynamics:wing:cruise:CL_ref"] = cl_ref_wing
             outputs["data:aerodynamics:wing:cruise:CL_alpha"] = cl_alpha_wing
             outputs["data:aerodynamics:wing:cruise:CM0_clean"] = cm_0_wing
-            outputs["data:aerodynamics:wing:cruise:CDi:k"] = coef_k_wing
+            outputs["data:aerodynamics:wing:cruise:CDi:K"] = coef_k_wing
             outputs["data:aerodynamics:horizontal_tail:cruise:CL0"] = cl_0_htp
             outputs["data:aerodynamics:tail:horizontal:cruise:CL_alpha"] = cl_alpha_htp
             outputs["data:aerodynamics:tail:horizontal:cruise:CL_alpha_isolated"] = (
