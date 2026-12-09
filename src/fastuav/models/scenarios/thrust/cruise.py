@@ -173,7 +173,11 @@ class FixedwingCruiseThrust_VLM(om.ExplicitComponent):
         self.add_output("data:propulsion:%s:propeller:AoA:cruise" % propulsion_id, units="rad")
 
     def setup_partials(self):
-        self.declare_partials("*", "*", method="exact")
+        # The rotor disk angle of attack is a constant: only the thrust has partials.
+        propulsion_id = self.options["propulsion_id"]
+        self.declare_partials(
+            "data:propulsion:%s:propeller:thrust:cruise" % propulsion_id, "*", method="exact"
+        )
 
     def compute(self, inputs, outputs):
         # UAV configuration
@@ -214,7 +218,6 @@ class FixedwingCruiseThrust_VLM(om.ExplicitComponent):
         Npro = inputs["data:propulsion:%s:propeller:number" % propulsion_id]
         WS = inputs["data:geometry:wing:loading"]
         out_id_1 = "data:propulsion:%s:propeller:thrust:cruise" % propulsion_id
-        out_id_2 = "data:propulsion:%s:propeller:AoA:cruise" % propulsion_id
 
         # Flight parameters
         V_cruise = inputs["mission:sizing:main_route:cruise:speed:%s" % propulsion_id]
@@ -287,16 +290,6 @@ class FixedwingCruiseThrust_VLM(om.ExplicitComponent):
         partials[out_id_1, "data:propulsion:%s:propeller:number" % propulsion_id] = (
             -TW_cruise * Weight / Npro**2
         )
-
-        # AoA is assumed to be constant (axial flight), so its partials are zero.
-        partials[out_id_2, "optimization:variables:aerodynamics:CD0:guess"] = 0.0
-        partials[out_id_2, "optimization:variables:aerodynamics:CDi:K:guess"] = 0.0
-        partials[out_id_2, "mission:sizing:main_route:cruise:speed:%s" % propulsion_id] = 0.0
-        partials[out_id_2, "mission:sizing:main_route:cruise:altitude"] = 0.0
-        partials[out_id_2, "mission:sizing:dISA"] = 0.0
-        partials[out_id_2, "data:geometry:wing:loading"] = 0.0
-        partials[out_id_2, "optimization:variables:weight:mtow:guess"] = 0.0
-        partials[out_id_2, "data:propulsion:%s:propeller:number" % propulsion_id] = 0.0
 
 
 class NoCruise(om.ExplicitComponent):
