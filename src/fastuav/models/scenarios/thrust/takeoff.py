@@ -5,14 +5,9 @@ Takeoff scenarios
 import numpy as np
 import openmdao.api as om
 from scipy.constants import g
-from stdatm import AtmosphereSI, AtmosphereWithPartials
+from stdatm import AtmosphereWithPartials
 
 from fastuav.constants import FW_PROPULSION, MR_PROPULSION
-
-# ISA troposphere constants (consistent with the stdatm temperature model:
-# T = T0 - L * altitude + dISA)
-T0 = 288.15  # [K] sea-level standard temperature
-L = 0.0065  # [K/m] troposphere temperature lapse rate
 
 
 class VerticalTakeoffThrust(om.ExplicitComponent):
@@ -151,7 +146,7 @@ class LauncherTakeoff_VLM(om.ExplicitComponent):
         V_stall = inputs[V_stall_ID]
         altitude_takeoff = inputs["mission:sizing:main_route:takeoff:altitude"]
         dISA = inputs["mission:sizing:dISA"]
-        atm = AtmosphereSI(altitude_takeoff, dISA)
+        atm = AtmosphereWithPartials(altitude_takeoff, dISA, altitude_in_feet=False)
         atm.true_airspeed = 1.1 * V_stall  # 10% margin on the stall speed [kg/ms2]
         q_takeoff = atm.dynamic_pressure
 
@@ -183,22 +178,15 @@ class LauncherTakeoff_VLM(om.ExplicitComponent):
         V_stall = inputs["mission:sizing:main_route:stall:speed:%s" % propulsion_id]
         altitude_takeoff = inputs["mission:sizing:main_route:takeoff:altitude"]
         dISA = inputs["mission:sizing:dISA"]
-        atm = AtmosphereSI(altitude_takeoff, dISA)
+        atm = AtmosphereWithPartials(altitude_takeoff, dISA, altitude_in_feet=False)
         atm.true_airspeed = 1.1 * V_stall  # 10% margin on the stall speed [kg/ms2]
         q_takeoff = atm.dynamic_pressure
         rho = atm.density
 
-        # ===== DENSITY DERIVATIVES (Analytic, Troposphere) =====
-        # Temperature profile: T = T0 - L * h + dISA
-        # Density varies as: rho ∝ (T/T0)^(g/RL - 1) --> (g/(R*L) - 1) ≈ -5.256 for ISA
-        from stdatm import AtmosphereWithPartials
-
-        datm = AtmosphereWithPartials(altitude_takeoff, dISA, altitude_in_feet=False)
-        # d(rho)/d(h):   chain rule through T
-        # d(rho)/d(h) = d(rho)/d(T) * d(T)/d(h) = (g/(R*L) - 1) * rho / T * (-L)
-        drho_dh = datm.partial_density_altitude  # d(rho)/d(altitude)
-        # d(rho)/d(dISA): stdatm treats dISA as a pure temperature offset at fixed pressure
-        drho_ddISA = -rho / (T0 - L * altitude_takeoff + dISA)
+        # Density derivatives
+        drho_dh = atm.partial_density_altitude
+        # stdatm treats dISA as a temperature offset at fixed pressure, so rho varies as 1 / T
+        drho_ddISA = -rho / atm.temperature
 
         # Weight
         m_uav_guess = inputs["optimization:variables:weight:mtow:guess"]
