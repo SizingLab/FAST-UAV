@@ -65,6 +65,9 @@ class NeutralPointVLM(om.ExplicitComponent):
 
     def setup_partials(self):
         self.declare_partials("*", "*", method="exact")
+        self.declare_partials(
+            "data:stability:neutral_point", "data:geometry:wing:MAC:C4:x", val=1.0
+        )
 
     def compute(self, inputs, outputs):
         AR_w = inputs["optimization:variables:geometry:wing:AR"]
@@ -92,16 +95,13 @@ class NeutralPointVLM(om.ExplicitComponent):
         cl_alpha_ht = inputs["data:aerodynamics:tail:horizontal:cruise:CL_alpha"]
         c_MAC = inputs["data:geometry:wing:MAC:length"]
         V_ht = inputs["data:geometry:tail:horizontal:coefficient"]
-        inputs["data:geometry:wing:MAC:C4:x"]
 
         # Computed intermediate values
         downwash_gradient = 2 * cl_alpha_w / (np.pi * AR_w)
         l_np = c_MAC * V_ht * (cl_alpha_ht / cl_alpha_w) * (1 - downwash_gradient)
 
         # ========== Partials ==========
-
-        # d(x_np) / d(x_ac_w) = 1
-        partials["data:stability:neutral_point", "data:geometry:wing:MAC:C4:x"] = 1.0
+        # d(x_np) / d(x_ac_w) = 1 is constant and declared in setup_partials.
 
         # d(x_np) / d(c_MAC) = d(l_np) / d(c_MAC)
         #                    = V_ht * (cl_alpha_ht/cl_alpha_w) * (1 - downwash_gradient)
