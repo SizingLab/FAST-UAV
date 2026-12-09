@@ -692,11 +692,9 @@ class MaxLiftToDrag(om.ExplicitComponent):
         CD_0 = inputs["data:aerodynamics:CD0"]
         K = inputs["data:aerodynamics:CDi:K"]
 
-        partials["data:aerodynamics:LD:max", "data:aerodynamics:CD0"] = (
-            -0.25 * K ** (-0.5) * CD_0 ** (-1.5)
-        )
+        partials["data:aerodynamics:LD:max", "data:aerodynamics:CD0"] = -0.25 * K**-0.5 * CD_0**-1.5
         partials["data:aerodynamics:LD:max", "data:aerodynamics:CDi:K"] = (
-            -0.25 * CD_0 ** (-0.5) * K ** (-1.5)
+            -0.25 * CD_0**-0.5 * K**-1.5
         )
 
 
