@@ -13,9 +13,7 @@ from fastuav.utils.uncertainty import (
     add_subsystem_with_deviation,
 )
 
-from .constants import (
-    DEFAULT_INPUT_AOA,
-)
+from .constants import DEFAULT_INPUT_AOA
 
 
 class AirframeAerodynamicsModel:
