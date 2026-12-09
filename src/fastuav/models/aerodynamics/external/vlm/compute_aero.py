@@ -284,10 +284,10 @@ class _ComputeAeroVLM(VLMSimpleGeometry):
 
         if self.options["low_speed_aero"]:
             altitude = 0.0
-            mach = float(inputs["data:aerodynamics:low_speed:mach"][0])
+            mach = inputs["data:aerodynamics:low_speed:mach"].item()
         else:
-            altitude = float(inputs["mission:sizing:main_route:cruise:altitude"][0])
-            mach = float(inputs["data:aerodynamics:cruise:mach"][0])
+            altitude = inputs["mission:sizing:main_route:cruise:altitude"].item()
+            mach = inputs["data:aerodynamics:cruise:mach"].item()
 
         (
             cl_0_wing,
