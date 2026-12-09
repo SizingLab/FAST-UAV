@@ -1,5 +1,6 @@
 """
-Computation of the airfoil aerodynamic properties using Neuralfoil from :cite:`neuralfoil:2023`.
+Computation of the airfoil aerodynamic properties using NeuralFoil (Sharpe, 2023,
+https://github.com/peterdsharpe/NeuralFoil).
 """
 #  This file is part of FAST-OAD_CS23 : A framework for rapid Overall Aircraft Design
 #  Copyright (C) 2025  ONERA & ISAE-SUPAERO
