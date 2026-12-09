@@ -12,10 +12,10 @@ from fastuav.models.aerodynamics.aerodynamics_fixedwing import (
     SpanEfficiency,
 )
 from fastuav.models.mtow.mtow import MtowGuess
-from fastuav.models.scenarios.thrust.climb import FixedwingClimbThrust, FixedwingClimbThrust_VLM
-from fastuav.models.scenarios.thrust.cruise import FixedwingCruiseThrust, FixedwingCruiseThrust_VLM
+from fastuav.models.scenarios.thrust.climb import FixedwingClimbThrust, FixedwingClimbThrustVLM
+from fastuav.models.scenarios.thrust.cruise import FixedwingCruiseThrust, FixedwingCruiseThrustVLM
 from fastuav.models.scenarios.thrust.hover import NoHover
-from fastuav.models.scenarios.thrust.takeoff import LauncherTakeoff, LauncherTakeoff_VLM
+from fastuav.models.scenarios.thrust.takeoff import LauncherTakeoff, LauncherTakeoffVLM
 from fastuav.models.scenarios.wing_loading.wing_loading import (
     WingLoadingCruise,
     WingLoadingSelection,
@@ -66,7 +66,7 @@ class SizingScenariosVLMFixedWing(om.Group):
         wingloading.add_subsystem("selection", WingLoadingSelection(), promotes=["*"])
 
         thrust = self.add_subsystem("thrust", om.Group(), promotes=["*"])
-        thrust.add_subsystem("takeoff", LauncherTakeoff_VLM(), promotes=["*"])
-        thrust.add_subsystem("climb", FixedwingClimbThrust_VLM(), promotes=["*"])
-        thrust.add_subsystem("cruise", FixedwingCruiseThrust_VLM(), promotes=["*"])
+        thrust.add_subsystem("takeoff", LauncherTakeoffVLM(), promotes=["*"])
+        thrust.add_subsystem("climb", FixedwingClimbThrustVLM(), promotes=["*"])
+        thrust.add_subsystem("cruise", FixedwingCruiseThrustVLM(), promotes=["*"])
         thrust.add_subsystem("no_hover", NoHover(), promotes=["*"])
