@@ -109,7 +109,7 @@ class LauncherTakeoff(om.ExplicitComponent):
         outputs["data:propulsion:%s:propeller:thrust:takeoff" % propulsion_id] = F_pro_takeoff
 
 
-class LauncherTakeoff_VLM(om.ExplicitComponent):
+class LauncherTakeoffVLM(om.ExplicitComponent):
     """
     Thrust required for takeoff assuming the use of a rail launcher or bungee, in fixed wing configuration.
     The launching system brings the UAV at the required speed for takeoff (10% margin on stall speed).

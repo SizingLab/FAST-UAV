@@ -144,7 +144,7 @@ class FixedwingCruiseThrust(om.ExplicitComponent):
         outputs["data:propulsion:%s:propeller:AoA:cruise" % propulsion_id] = alpha_cr
 
 
-class FixedwingCruiseThrust_VLM(om.ExplicitComponent):
+class FixedwingCruiseThrustVLM(om.ExplicitComponent):
     """
     Thrust for the desired cruise speed, in fixed wing configuration.
     """

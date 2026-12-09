@@ -164,7 +164,7 @@ class FixedwingClimbThrust(om.ExplicitComponent):
         outputs["data:propulsion:%s:propeller:AoA:climb" % propulsion_id] = alpha_cl
 
 
-class FixedwingClimbThrust_VLM(om.ExplicitComponent):
+class FixedwingClimbThrustVLM(om.ExplicitComponent):
     """
     Thrust for the desired rate of climb, in fixed wing configuration.
     """
