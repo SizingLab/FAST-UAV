@@ -526,7 +526,7 @@ class FuselageParasiticDrag(om.ExplicitComponent):
         propulsion_id = self.options["propulsion_id"]
         l_fus = inputs["data:geometry:fuselage:length"]
         d_fus_mid = inputs["data:geometry:fuselage:diameter:mid"]
-        lmbda_f = inputs["data:geometry:fuselage:fineness"]
+        lambda_f = inputs["data:geometry:fuselage:fineness"]
         S_ref = inputs["data:geometry:wing:surface"]
 
         # Flight parameters
@@ -542,11 +542,11 @@ class FuselageParasiticDrag(om.ExplicitComponent):
         cf_fus = AirframeAerodynamicsModel.friction_flatplate(V_cruise, l_fus, nu_air, a_air)
 
         # Form drag factors
-        ff_fus = 1 + 60 / lmbda_f**3 + lmbda_f / 400
+        ff_fus = 1 + 60 / lambda_f**3 + lambda_f / 400
 
         # Wetted areas
         S_wet_fus = (
-            np.pi * d_fus_mid * l_fus * (1 - 2 / lmbda_f) ** (2 / 3) * (1 + 1 / (lmbda_f**2))
+            np.pi * d_fus_mid * l_fus * (1 - 2 / lambda_f) ** (2 / 3) * (1 + 1 / (lambda_f**2))
         )
 
         # Parasitic drag coefficient
@@ -558,7 +558,7 @@ class FuselageParasiticDrag(om.ExplicitComponent):
         propulsion_id = self.options["propulsion_id"]
         l_fus = inputs["data:geometry:fuselage:length"]
         d_fus_mid = inputs["data:geometry:fuselage:diameter:mid"]
-        lmbda_f = inputs["data:geometry:fuselage:fineness"]
+        lambda_f = inputs["data:geometry:fuselage:fineness"]
         S_ref = inputs["data:geometry:wing:surface"]
         V_cruise = inputs["mission:sizing:main_route:cruise:speed:%s" % propulsion_id]
         altitude_cruise = inputs["mission:sizing:main_route:cruise:altitude"]
@@ -575,17 +575,17 @@ class FuselageParasiticDrag(om.ExplicitComponent):
         )
 
         # Form factor
-        ff_fus = 1 + 60 / (lmbda_f**3) + lmbda_f / 400
-        dff_dlambda = -180 / (lmbda_f**4) + 1 / 400
+        ff_fus = 1 + 60 / (lambda_f**3) + lambda_f / 400
+        dff_dlambda = -180 / (lambda_f**4) + 1 / 400
 
         # Wetted area components
-        f1 = (1 - 2 / lmbda_f) ** (2 / 3)
-        f2 = 1 + 1 / (lmbda_f**2)
+        f1 = (1 - 2 / lambda_f) ** (2 / 3)
+        f2 = 1 + 1 / (lambda_f**2)
         S_wet_fus = np.pi * d_fus_mid * l_fus * f1 * f2
 
         # Derivatives of wetted area wrt fineness
-        df1_dlambda = (2 / 3) * (1 - 2 / lmbda_f) ** (-1 / 3) * (2 / (lmbda_f**2))
-        df2_dlambda = -2 / (lmbda_f**3)
+        df1_dlambda = (2 / 3) * (1 - 2 / lambda_f) ** (-1 / 3) * (2 / (lambda_f**2))
+        df2_dlambda = -2 / (lambda_f**3)
         dS_wet_dlambda = np.pi * d_fus_mid * l_fus * (df1_dlambda * f2 + f1 * df2_dlambda)
 
         # Derivatives of wetted area wrt geometry
