@@ -33,7 +33,7 @@ from openmdao.utils.file_wrap import InputFileGenerator
 
 from fastuav.models.aerodynamics.external.xfoil import xfoil699
 from fastuav.models.geometry.profiles.get_profile import get_profile
-from fastuav.utils.arrays import string_to_array
+from fastuav.utils.arrays import scalarize, string_to_array
 
 from . import resources as local_resources
 from ...constants import (
@@ -62,15 +62,6 @@ XFOIL_EXE_NAME = "xfoil.exe"  # name of embedded XFoil executable
 _LOGGER = logging.getLogger(__name__)
 
 _XFOIL_PATH_LIMIT = 64
-
-
-def _scalarize(value):
-    """Return the scalar inside a one-element array/sequence (numpy>=2 safe).
-
-    numpy>=2 (required by OpenMDAO) raises on ``float(np.array([x]))``, so this
-    mirrors fast-oad-core's ``scalarize`` and is used instead of bare ``float``.
-    """
-    return float(np.asarray(value).item())
 
 
 class XfoilPolar(om.ExternalCodeComp):
@@ -310,9 +301,9 @@ class XfoilPolar(om.ExternalCodeComp):
             parser.set_generated_file(self.stdin)
             if not inviscid:
                 parser.mark_anchor("RE")
-                parser.transfer_var(_scalarize(reynolds), 1, 1)
+                parser.transfer_var(scalarize(reynolds), 1, 1)
             parser.mark_anchor("M")
-            parser.transfer_var(_scalarize(mach), 1, 1)
+            parser.transfer_var(scalarize(mach), 1, 1)
             parser.mark_anchor("ITER")
             parser.transfer_var(self.options[OPTION_ITER_LIMIT], 1, 1)
 
