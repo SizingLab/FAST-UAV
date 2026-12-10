@@ -8,12 +8,10 @@ import openmdao.api as om
 from scipy.constants import g
 
 from fastuav.constants import FW_PROPULSION, PROPULSION_ID_LIST
-from fastuav.models.geometry.components.airframe import (
-    FuselageGeometry,
-    HorizontalTailGeometry,
-    VerticalTailGeometry,
-    WingGeometry,
-)
+from fastuav.models.geometry.components.fuselage import FuselageGeometry
+from fastuav.models.geometry.components.horizontal_tail import HorizontalTailGeometry
+from fastuav.models.geometry.components.vertical_tail import VerticalTailGeometry
+from fastuav.models.geometry.components.wing import WingGeometry
 
 
 @oad.RegisterOpenMDAOSystem("fastuav.geometry.fixedwing")
