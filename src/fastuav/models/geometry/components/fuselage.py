@@ -1,305 +1,433 @@
 """
-Fuselage sizing, one component per output.
-The fuselage is a half sphere (nose), a cylinder (mid) and a truncated cone (rear).
+Fuselage geometry, one component per output
 """
 
 import numpy as np
 import openmdao.api as om
 
-LENGTH = "data:geometry:fuselage:length"
-NOSE_LENGTH = "data:geometry:fuselage:length:nose"
-MID_LENGTH = "data:geometry:fuselage:length:mid"
-REAR_LENGTH = "data:geometry:fuselage:length:rear"
-MID_DIAMETER = "data:geometry:fuselage:diameter:mid"
-TIP_DIAMETER = "data:geometry:fuselage:diameter:tip"
-SURFACE = "data:geometry:fuselage:surface"
-NOSE_SURFACE = "data:geometry:fuselage:surface:nose"
-MID_SURFACE = "data:geometry:fuselage:surface:mid"
-REAR_SURFACE = "data:geometry:fuselage:surface:rear"
-NOSE_VOLUME = "data:geometry:fuselage:volume:nose"
-MID_VOLUME = "data:geometry:fuselage:volume:mid"
-REAR_VOLUME = "data:geometry:fuselage:volume:rear"
-WING_TRAILING_EDGE = "data:geometry:wing:root:TE:x"
-TAIL_TRAILING_EDGE = "data:geometry:tail:horizontal:root:TE:x"
+
+class FuselageGeometry(om.Group):
+    """
+    Computes Fuselage geometry
+    """
+
+    def setup(self):
+        self.add_subsystem("length", FuselageLength(), promotes=["*"])
+        self.add_subsystem("mid_diameter", FuselageMidDiameter(), promotes=["*"])
+        self.add_subsystem("tip_diameter", FuselageTipDiameter(), promotes=["*"])
+        self.add_subsystem("nose_length", FuselageNoseLength(), promotes=["*"])
+        self.add_subsystem("rear_length", FuselageRearLength(), promotes=["*"])
+        self.add_subsystem("mid_length", FuselageMidLength(), promotes=["*"])
+        self.add_subsystem("rear_surface", FuselageRearSurface(), promotes=["*"])
+        self.add_subsystem("mid_surface", FuselageMidSurface(), promotes=["*"])
+        self.add_subsystem("nose_surface", FuselageNoseSurface(), promotes=["*"])
+        self.add_subsystem("total_surface", FuselageSurface(), promotes=["*"])
+        self.add_subsystem("nose_volume", FuselageNoseVolume(), promotes=["*"])
+        self.add_subsystem("mid_volume", FuselageMidVolume(), promotes=["*"])
+        self.add_subsystem("rear_volume", FuselageRearVolume(), promotes=["*"])
 
 
 class FuselageLength(om.ExplicitComponent):
-    """Fuselage length: the fuselage ends at the trailing edge of the horizontal tail."""
+    """
+    Computes the fuselage length
+    """
 
     def setup(self):
-        self.add_input(TAIL_TRAILING_EDGE, val=np.nan, units="m")
-        self.add_output(LENGTH, units="m", lower=0.0)
+        self.add_input("data:geometry:tail:horizontal:root:TE:x", val=np.nan, units="m")
+        self.add_output("data:geometry:fuselage:length", units="m", lower=0.0)
 
     def setup_partials(self):
         self.declare_partials("*", "*", val=1.0)
 
     def compute(self, inputs, outputs):
-        outputs[LENGTH] = inputs[TAIL_TRAILING_EDGE]
+        x_root_TE_ht = inputs["data:geometry:tail:horizontal:root:TE:x"]
+
+        l_fus = x_root_TE_ht  # fuselage length [m]
+
+        outputs["data:geometry:fuselage:length"] = l_fus
 
 
 class FuselageMidDiameter(om.ExplicitComponent):
-    """Largest fuselage diameter, from the fineness ratio."""
+    """
+    Computes the maximum diameter of the fuselage
+    """
 
     def setup(self):
-        self.add_input(LENGTH, val=np.nan, units="m")
+        self.add_input("data:geometry:fuselage:length", val=np.nan, units="m")
         self.add_input("data:geometry:fuselage:fineness", val=5.0, units=None)
-        self.add_output(MID_DIAMETER, units="m", lower=0.0)
+        self.add_output("data:geometry:fuselage:diameter:mid", units="m", lower=0.0)
 
     def setup_partials(self):
         self.declare_partials("*", "*", method="exact")
 
     def compute(self, inputs, outputs):
-        outputs[MID_DIAMETER] = inputs[LENGTH] / inputs["data:geometry:fuselage:fineness"]
+        l_fus = inputs["data:geometry:fuselage:length"]
+        lmbda_f = inputs["data:geometry:fuselage:fineness"]
+
+        d_fus_mid = l_fus / lmbda_f  # max. fuselage diameter (mid) [m]
+
+        outputs["data:geometry:fuselage:diameter:mid"] = d_fus_mid
 
     def compute_partials(self, inputs, partials, discrete_inputs=None):
-        length = inputs[LENGTH]
-        fineness = inputs["data:geometry:fuselage:fineness"]
+        l_fus = inputs["data:geometry:fuselage:length"]
+        lmbda_f = inputs["data:geometry:fuselage:fineness"]
 
-        partials[MID_DIAMETER, LENGTH] = 1 / fineness
-        partials[MID_DIAMETER, "data:geometry:fuselage:fineness"] = -length / fineness**2
+        partials["data:geometry:fuselage:diameter:mid", "data:geometry:fuselage:length"] = (
+            1 / lmbda_f
+        )
+        partials["data:geometry:fuselage:diameter:mid", "data:geometry:fuselage:fineness"] = (
+            -l_fus / lmbda_f**2
+        )
 
 
 class FuselageTipDiameter(om.ExplicitComponent):
-    """Smallest fuselage diameter, at the tip of the tail cone."""
+    """
+    Computes the diameter of the fuselage at the tail tip
+    """
 
     def setup(self):
         self.add_input("data:geometry:fuselage:diameter:k", val=0.2, units=None)
-        self.add_input(MID_DIAMETER, val=np.nan, units="m")
-        self.add_output(TIP_DIAMETER, units="m", lower=0.0)
+        self.add_input("data:geometry:fuselage:diameter:mid", val=np.nan, units="m")
+        self.add_output("data:geometry:fuselage:diameter:tip", units="m", lower=0.0)
 
     def setup_partials(self):
         self.declare_partials("*", "*", method="exact")
 
     def compute(self, inputs, outputs):
-        outputs[TIP_DIAMETER] = inputs["data:geometry:fuselage:diameter:k"] * inputs[MID_DIAMETER]
+        k_df = inputs["data:geometry:fuselage:diameter:k"]
+        d_fus_mid = inputs["data:geometry:fuselage:diameter:mid"]
+
+        d_fus_tip = k_df * d_fus_mid  # min. fuselage diameter (tail tip) [m]
+
+        outputs["data:geometry:fuselage:diameter:tip"] = d_fus_tip
 
     def compute_partials(self, inputs, partials, discrete_inputs=None):
-        partials[TIP_DIAMETER, "data:geometry:fuselage:diameter:k"] = inputs[MID_DIAMETER]
-        partials[TIP_DIAMETER, MID_DIAMETER] = inputs["data:geometry:fuselage:diameter:k"]
+        k_df = inputs["data:geometry:fuselage:diameter:k"]
+        d_fus_mid = inputs["data:geometry:fuselage:diameter:mid"]
+
+        partials["data:geometry:fuselage:diameter:tip", "data:geometry:fuselage:diameter:k"] = (
+            d_fus_mid
+        )
+        partials["data:geometry:fuselage:diameter:tip", "data:geometry:fuselage:diameter:mid"] = (
+            k_df
+        )
 
 
 class FuselageNoseLength(om.ExplicitComponent):
-    """Length of the half-spherical nose."""
+    """
+    Computes the length of the fuselage nose
+    """
 
     def setup(self):
-        self.add_input(MID_DIAMETER, val=np.nan, units="m")
-        self.add_output(NOSE_LENGTH, units="m", lower=0.0)
+        self.add_input("data:geometry:fuselage:diameter:mid", val=np.nan, units="m")
+        self.add_output("data:geometry:fuselage:length:nose", units="m", lower=0.0)
 
     def setup_partials(self):
         self.declare_partials("*", "*", val=0.5)
 
     def compute(self, inputs, outputs):
-        outputs[NOSE_LENGTH] = inputs[MID_DIAMETER] / 2
+        d_fus_mid = inputs["data:geometry:fuselage:diameter:mid"]
+
+        l_nose = d_fus_mid / 2  # nose length (half spherical) [m]
+
+        outputs["data:geometry:fuselage:length:nose"] = l_nose
 
 
 class FuselageRearLength(om.ExplicitComponent):
-    """Length of the rear part, from the wing trailing edge to that of the horizontal tail."""
+    """
+    Computes the length of the rear fuselage
+    """
 
     def setup(self):
-        self.add_input(TAIL_TRAILING_EDGE, val=np.nan, units="m")
-        self.add_input(WING_TRAILING_EDGE, val=np.nan, units="m")
-        self.add_output(REAR_LENGTH, units="m", lower=0.0)
+        self.add_input("data:geometry:tail:horizontal:root:TE:x", val=np.nan, units="m")
+        self.add_input("data:geometry:wing:root:TE:x", val=np.nan, units="m")
+        self.add_output("data:geometry:fuselage:length:rear", units="m", lower=0.0)
 
     def setup_partials(self):
-        self.declare_partials(REAR_LENGTH, TAIL_TRAILING_EDGE, val=1.0)
-        self.declare_partials(REAR_LENGTH, WING_TRAILING_EDGE, val=-1.0)
+        self.declare_partials(
+            "data:geometry:fuselage:length:rear", "data:geometry:tail:horizontal:root:TE:x", val=1.0
+        )
+        self.declare_partials(
+            "data:geometry:fuselage:length:rear", "data:geometry:wing:root:TE:x", val=-1.0
+        )
 
     def compute(self, inputs, outputs):
-        outputs[REAR_LENGTH] = inputs[TAIL_TRAILING_EDGE] - inputs[WING_TRAILING_EDGE]
+        x_root_TE_ht = inputs["data:geometry:tail:horizontal:root:TE:x"]
+        x_root_TE_w = inputs["data:geometry:wing:root:TE:x"]
+
+        l_rear = (
+            x_root_TE_ht - x_root_TE_w
+        )  # [m] rear fuselage length: from wing trailing edge to HT trailing edge
+
+        outputs["data:geometry:fuselage:length:rear"] = l_rear
 
 
 class FuselageMidLength(om.ExplicitComponent):
-    """Length of the cylindrical part."""
+    """
+    Computes the length of the mid fuselage
+    """
 
     def setup(self):
-        self.add_input(LENGTH, val=np.nan, units="m")
-        self.add_input(REAR_LENGTH, val=np.nan, units="m")
-        self.add_input(NOSE_LENGTH, val=np.nan, units="m")
-        self.add_output(MID_LENGTH, units="m", lower=0.0)
+        self.add_input("data:geometry:fuselage:length", val=np.nan, units="m")
+        self.add_input("data:geometry:fuselage:length:rear", val=np.nan, units="m")
+        self.add_input("data:geometry:fuselage:length:nose", val=np.nan, units="m")
+        self.add_output("data:geometry:fuselage:length:mid", units="m", lower=0.0)
 
     def setup_partials(self):
-        self.declare_partials(MID_LENGTH, LENGTH, val=1.0)
-        self.declare_partials(MID_LENGTH, [REAR_LENGTH, NOSE_LENGTH], val=-1.0)
+        self.declare_partials(
+            "data:geometry:fuselage:length:mid", "data:geometry:fuselage:length", val=1.0
+        )
+        self.declare_partials(
+            "data:geometry:fuselage:length:mid", "data:geometry:fuselage:length:rear", val=-1.0
+        )
+        self.declare_partials(
+            "data:geometry:fuselage:length:mid", "data:geometry:fuselage:length:nose", val=-1.0
+        )
 
     def compute(self, inputs, outputs):
-        outputs[MID_LENGTH] = inputs[LENGTH] - inputs[REAR_LENGTH] - inputs[NOSE_LENGTH]
+        l_fus = inputs["data:geometry:fuselage:length"]
+        l_rear = inputs["data:geometry:fuselage:length:rear"]
+        l_nose = inputs["data:geometry:fuselage:length:nose"]
+
+        l_mid = l_fus - l_rear - l_nose  # [m] mid fuselage length (cylindrical part)
+
+        outputs["data:geometry:fuselage:length:mid"] = l_mid
 
 
 class FuselageRearSurface(om.ExplicitComponent):
-    """Wetted surface of the rear part (cone and its end disk)."""
+    """
+    Computes the wetted surface of the rear fuselage
+    """
 
     def setup(self):
-        self.add_input(MID_DIAMETER, val=np.nan, units="m")
-        self.add_input(TIP_DIAMETER, val=np.nan, units="m")
-        self.add_input(REAR_LENGTH, val=np.nan, units="m")
-        self.add_output(REAR_SURFACE, units="m**2", lower=0.0)
+        self.add_input("data:geometry:fuselage:diameter:mid", val=np.nan, units="m")
+        self.add_input("data:geometry:fuselage:diameter:tip", val=np.nan, units="m")
+        self.add_input("data:geometry:fuselage:length:rear", val=np.nan, units="m")
+        self.add_output("data:geometry:fuselage:surface:rear", units="m**2", lower=0.0)
 
     def setup_partials(self):
         self.declare_partials("*", "*", method="exact")
 
     def compute(self, inputs, outputs):
-        mid_diameter = inputs[MID_DIAMETER]
-        tip_diameter = inputs[TIP_DIAMETER]
-        rear_length = inputs[REAR_LENGTH]
+        d_fus_mid = inputs["data:geometry:fuselage:diameter:mid"]
+        d_fus_tip = inputs["data:geometry:fuselage:diameter:tip"]
+        l_rear = inputs["data:geometry:fuselage:length:rear"]
 
-        outputs[REAR_SURFACE] = (
-            np.pi * (mid_diameter + tip_diameter) / 2 * rear_length
-            + np.pi * (tip_diameter / 2) ** 2
-        )
+        S_rear = (
+            np.pi * (d_fus_mid + d_fus_tip) / 2 * l_rear + np.pi * (d_fus_tip / 2) ** 2
+        )  # rear part of fuselage (conical) [m2]
+
+        outputs["data:geometry:fuselage:surface:rear"] = S_rear
 
     def compute_partials(self, inputs, partials, discrete_inputs=None):
-        mid_diameter = inputs[MID_DIAMETER]
-        tip_diameter = inputs[TIP_DIAMETER]
-        rear_length = inputs[REAR_LENGTH]
+        d_fus_mid = inputs["data:geometry:fuselage:diameter:mid"]
+        d_fus_tip = inputs["data:geometry:fuselage:diameter:tip"]
+        l_rear = inputs["data:geometry:fuselage:length:rear"]
 
-        partials[REAR_SURFACE, MID_DIAMETER] = np.pi * rear_length / 2
-        partials[REAR_SURFACE, TIP_DIAMETER] = np.pi * rear_length / 2 + np.pi * tip_diameter / 2
-        partials[REAR_SURFACE, REAR_LENGTH] = np.pi * (mid_diameter + tip_diameter) / 2
+        partials["data:geometry:fuselage:surface:rear", "data:geometry:fuselage:diameter:mid"] = (
+            np.pi * l_rear / 2
+        )
+        partials["data:geometry:fuselage:surface:rear", "data:geometry:fuselage:diameter:tip"] = (
+            np.pi * l_rear / 2 + np.pi * d_fus_tip / 2
+        )
+        partials["data:geometry:fuselage:surface:rear", "data:geometry:fuselage:length:rear"] = (
+            np.pi * (d_fus_mid + d_fus_tip) / 2
+        )
 
 
 class FuselageMidSurface(om.ExplicitComponent):
-    """Wetted surface of the cylindrical part."""
+    """
+    Computes the wetted surface of the mid fuselage
+    """
 
     def setup(self):
-        self.add_input(MID_DIAMETER, val=np.nan, units="m")
-        self.add_input(MID_LENGTH, val=np.nan, units="m")
-        self.add_output(MID_SURFACE, units="m**2", lower=0.0)
+        self.add_input("data:geometry:fuselage:diameter:mid", val=np.nan, units="m")
+        self.add_input("data:geometry:fuselage:length:mid", val=np.nan, units="m")
+        self.add_output("data:geometry:fuselage:surface:mid", units="m**2", lower=0.0)
 
     def setup_partials(self):
         self.declare_partials("*", "*", method="exact")
 
     def compute(self, inputs, outputs):
-        outputs[MID_SURFACE] = np.pi * inputs[MID_DIAMETER] * inputs[MID_LENGTH]
+        d_fus_mid = inputs["data:geometry:fuselage:diameter:mid"]
+        l_mid = inputs["data:geometry:fuselage:length:mid"]
+
+        S_mid = np.pi * d_fus_mid * l_mid  # mid part of fuselage (cylindrical) [m2]
+
+        outputs["data:geometry:fuselage:surface:mid"] = S_mid
 
     def compute_partials(self, inputs, partials, discrete_inputs=None):
-        partials[MID_SURFACE, MID_DIAMETER] = np.pi * inputs[MID_LENGTH]
-        partials[MID_SURFACE, MID_LENGTH] = np.pi * inputs[MID_DIAMETER]
+        d_fus_mid = inputs["data:geometry:fuselage:diameter:mid"]
+        l_mid = inputs["data:geometry:fuselage:length:mid"]
+
+        partials["data:geometry:fuselage:surface:mid", "data:geometry:fuselage:diameter:mid"] = (
+            np.pi * l_mid
+        )
+        partials["data:geometry:fuselage:surface:mid", "data:geometry:fuselage:length:mid"] = (
+            np.pi * d_fus_mid
+        )
 
 
 class FuselageNoseSurface(om.ExplicitComponent):
-    """Wetted surface of the half-spherical nose."""
+    """
+    Computes the wetted surface of the fuselage nose
+    """
 
     def setup(self):
-        self.add_input(MID_DIAMETER, val=np.nan, units="m")
-        self.add_output(NOSE_SURFACE, units="m**2", lower=0.0)
+        self.add_input("data:geometry:fuselage:diameter:mid", val=np.nan, units="m")
+        self.add_output("data:geometry:fuselage:surface:nose", units="m**2", lower=0.0)
 
     def setup_partials(self):
         self.declare_partials("*", "*", method="exact")
 
     def compute(self, inputs, outputs):
-        outputs[NOSE_SURFACE] = 2 * np.pi * (inputs[MID_DIAMETER] / 2) ** 2
+        d_fus_mid = inputs["data:geometry:fuselage:diameter:mid"]
+
+        S_nose = 2 * np.pi * (d_fus_mid / 2) ** 2  # nose part of fuselage (half spherical) [m2]
+
+        outputs["data:geometry:fuselage:surface:nose"] = S_nose
 
     def compute_partials(self, inputs, partials, discrete_inputs=None):
-        partials[NOSE_SURFACE, MID_DIAMETER] = np.pi * inputs[MID_DIAMETER]
+        d_fus_mid = inputs["data:geometry:fuselage:diameter:mid"]
+
+        partials["data:geometry:fuselage:surface:nose", "data:geometry:fuselage:diameter:mid"] = (
+            np.pi * d_fus_mid
+        )
 
 
 class FuselageSurface(om.ExplicitComponent):
-    """Total wetted surface of the fuselage."""
+    """
+    Computes the total wetted surface of the fuselage
+    """
 
     def setup(self):
-        self.add_input(REAR_SURFACE, val=np.nan, units="m**2")
-        self.add_input(MID_SURFACE, val=np.nan, units="m**2")
-        self.add_input(NOSE_SURFACE, val=np.nan, units="m**2")
-        self.add_output(SURFACE, units="m**2", lower=0.0)
+        self.add_input("data:geometry:fuselage:surface:rear", val=np.nan, units="m**2")
+        self.add_input("data:geometry:fuselage:surface:mid", val=np.nan, units="m**2")
+        self.add_input("data:geometry:fuselage:surface:nose", val=np.nan, units="m**2")
+        self.add_output("data:geometry:fuselage:surface", units="m**2", lower=0.0)
 
     def setup_partials(self):
         self.declare_partials("*", "*", val=1.0)
 
     def compute(self, inputs, outputs):
-        outputs[SURFACE] = inputs[REAR_SURFACE] + inputs[MID_SURFACE] + inputs[NOSE_SURFACE]
+        S_rear = inputs["data:geometry:fuselage:surface:rear"]
+        S_mid = inputs["data:geometry:fuselage:surface:mid"]
+        S_nose = inputs["data:geometry:fuselage:surface:nose"]
+
+        S_fus = S_rear + S_mid + S_nose  # total fuselage area [m2]
+
+        outputs["data:geometry:fuselage:surface"] = S_fus
 
 
 class FuselageNoseVolume(om.ExplicitComponent):
-    """Volume of the nose (half ellipsoid)."""
+    """
+    Computes the volume of the fuselage nose
+    """
 
     def setup(self):
-        self.add_input(NOSE_LENGTH, val=np.nan, units="m")
-        self.add_input(MID_DIAMETER, val=np.nan, units="m")
-        self.add_output(NOSE_VOLUME, units="m**3", lower=0.0)
+        self.add_input("data:geometry:fuselage:length:nose", val=np.nan, units="m")
+        self.add_input("data:geometry:fuselage:diameter:mid", val=np.nan, units="m")
+        self.add_output("data:geometry:fuselage:volume:nose", units="m**3", lower=0.0)
 
     def setup_partials(self):
         self.declare_partials("*", "*", method="exact")
 
     def compute(self, inputs, outputs):
-        outputs[NOSE_VOLUME] = (
-            np.pi * (4 / 6) * inputs[NOSE_LENGTH] * (0.5 * inputs[MID_DIAMETER]) ** 2
-        )
+        l_nose = inputs["data:geometry:fuselage:length:nose"]
+        d_fus_mid = inputs["data:geometry:fuselage:diameter:mid"]
+
+        V_nose = (
+            np.pi * (4 / 6) * l_nose * (0.5 * d_fus_mid) ** 2
+        )  # nose part of fuselage (half ellipsoid) [m3]
+
+        outputs["data:geometry:fuselage:volume:nose"] = V_nose
 
     def compute_partials(self, inputs, partials, discrete_inputs=None):
-        nose_length = inputs[NOSE_LENGTH]
-        mid_diameter = inputs[MID_DIAMETER]
+        l_nose = inputs["data:geometry:fuselage:length:nose"]
+        d_fus_mid = inputs["data:geometry:fuselage:diameter:mid"]
 
-        partials[NOSE_VOLUME, NOSE_LENGTH] = np.pi * (4 / 6) * (0.5 * mid_diameter) ** 2
-        partials[NOSE_VOLUME, MID_DIAMETER] = np.pi * (4 / 6) * nose_length * 0.5 * mid_diameter
+        partials["data:geometry:fuselage:volume:nose", "data:geometry:fuselage:length:nose"] = (
+            np.pi * (4 / 6) * (0.5 * d_fus_mid) ** 2
+        )
+        partials["data:geometry:fuselage:volume:nose", "data:geometry:fuselage:diameter:mid"] = (
+            np.pi * (4 / 6) * l_nose * 0.5 * d_fus_mid
+        )
 
 
 class FuselageMidVolume(om.ExplicitComponent):
-    """Volume of the cylindrical part, which houses the payload and the batteries."""
+    """
+    Computes the volume of the mid fuselage
+    """
 
     def setup(self):
-        self.add_input(MID_DIAMETER, val=np.nan, units="m")
-        self.add_input(MID_LENGTH, val=np.nan, units="m")
-        self.add_output(MID_VOLUME, units="m**3", lower=0.0)
+        self.add_input("data:geometry:fuselage:diameter:mid", val=np.nan, units="m")
+        self.add_input("data:geometry:fuselage:length:mid", val=np.nan, units="m")
+        self.add_output("data:geometry:fuselage:volume:mid", units="m**3", lower=0.0)
 
     def setup_partials(self):
         self.declare_partials("*", "*", method="exact")
 
     def compute(self, inputs, outputs):
-        outputs[MID_VOLUME] = np.pi * (inputs[MID_DIAMETER] / 2) ** 2 * inputs[MID_LENGTH]
+        d_fus_mid = inputs["data:geometry:fuselage:diameter:mid"]
+        l_mid = inputs["data:geometry:fuselage:length:mid"]
+
+        V_mid = np.pi * (d_fus_mid / 2) ** 2 * l_mid  # mid part of fuselage (cylindrical) [m3]
+
+        outputs["data:geometry:fuselage:volume:mid"] = V_mid
 
     def compute_partials(self, inputs, partials, discrete_inputs=None):
-        mid_diameter = inputs[MID_DIAMETER]
-        mid_length = inputs[MID_LENGTH]
+        d_fus_mid = inputs["data:geometry:fuselage:diameter:mid"]
+        l_mid = inputs["data:geometry:fuselage:length:mid"]
 
-        partials[MID_VOLUME, MID_DIAMETER] = np.pi * mid_diameter / 2 * mid_length
-        partials[MID_VOLUME, MID_LENGTH] = np.pi * (mid_diameter / 2) ** 2
+        partials["data:geometry:fuselage:volume:mid", "data:geometry:fuselage:diameter:mid"] = (
+            np.pi * d_fus_mid / 2 * l_mid
+        )
+        partials["data:geometry:fuselage:volume:mid", "data:geometry:fuselage:length:mid"] = (
+            np.pi * (d_fus_mid / 2) ** 2
+        )
 
 
 class FuselageRearVolume(om.ExplicitComponent):
-    """Volume of the rear part (truncated cone)."""
+    """
+    Computes the volume of the rear fuselage
+    """
 
     def setup(self):
-        self.add_input(REAR_LENGTH, val=np.nan, units="m")
-        self.add_input(MID_DIAMETER, val=np.nan, units="m")
-        self.add_input(TIP_DIAMETER, val=np.nan, units="m")
-        self.add_output(REAR_VOLUME, units="m**3", lower=0.0)
+        self.add_input("data:geometry:fuselage:length:rear", val=np.nan, units="m")
+        self.add_input("data:geometry:fuselage:diameter:mid", val=np.nan, units="m")
+        self.add_input("data:geometry:fuselage:diameter:tip", val=np.nan, units="m")
+        self.add_output("data:geometry:fuselage:volume:rear", units="m**3", lower=0.0)
 
     def setup_partials(self):
         self.declare_partials("*", "*", method="exact")
 
     def compute(self, inputs, outputs):
-        rear_length = inputs[REAR_LENGTH]
-        mid_diameter = inputs[MID_DIAMETER]
-        tip_diameter = inputs[TIP_DIAMETER]
+        l_rear = inputs["data:geometry:fuselage:length:rear"]
+        d_fus_mid = inputs["data:geometry:fuselage:diameter:mid"]
+        d_fus_tip = inputs["data:geometry:fuselage:diameter:tip"]
 
-        outputs[REAR_VOLUME] = (
+        V_rear = (
             np.pi
-            * rear_length
-            * (
-                (0.5 * mid_diameter) ** 2
-                + (0.5 * tip_diameter) ** 2
-                + 0.25 * mid_diameter * tip_diameter
-            )
+            * l_rear
+            * ((0.5 * d_fus_mid) ** 2 + (0.5 * d_fus_tip) ** 2 + 0.25 * d_fus_mid * d_fus_tip)
             / 3
-        )
+        )  # rear part of fuselage (truncated cone) [m3]
+
+        outputs["data:geometry:fuselage:volume:rear"] = V_rear
 
     def compute_partials(self, inputs, partials, discrete_inputs=None):
-        rear_length = inputs[REAR_LENGTH]
-        mid_diameter = inputs[MID_DIAMETER]
-        tip_diameter = inputs[TIP_DIAMETER]
+        l_rear = inputs["data:geometry:fuselage:length:rear"]
+        d_fus_mid = inputs["data:geometry:fuselage:diameter:mid"]
+        d_fus_tip = inputs["data:geometry:fuselage:diameter:tip"]
 
-        partials[REAR_VOLUME, REAR_LENGTH] = (
+        partials["data:geometry:fuselage:volume:rear", "data:geometry:fuselage:length:rear"] = (
             np.pi
-            * (
-                (0.5 * mid_diameter) ** 2
-                + (0.5 * tip_diameter) ** 2
-                + 0.25 * mid_diameter * tip_diameter
-            )
+            * ((0.5 * d_fus_mid) ** 2 + (0.5 * d_fus_tip) ** 2 + 0.25 * d_fus_mid * d_fus_tip)
             / 3
         )
-        partials[REAR_VOLUME, MID_DIAMETER] = (
-            np.pi * rear_length * (0.5 * mid_diameter + 0.25 * tip_diameter) / 3
+        partials["data:geometry:fuselage:volume:rear", "data:geometry:fuselage:diameter:mid"] = (
+            np.pi * l_rear * (0.5 * d_fus_mid + 0.25 * d_fus_tip) / 3
         )
-        partials[REAR_VOLUME, TIP_DIAMETER] = (
-            np.pi * rear_length * (0.5 * tip_diameter + 0.25 * mid_diameter) / 3
+        partials["data:geometry:fuselage:volume:rear", "data:geometry:fuselage:diameter:tip"] = (
+            np.pi * l_rear * (0.5 * d_fus_tip + 0.25 * d_fus_mid) / 3
         )
