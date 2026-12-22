@@ -680,8 +680,21 @@ def inspect_sql(sql_path: str, verbose: bool = True) -> Dict[str, List[str]]:
     }
 
 
+def _violation(value: float, constraint: Dict) -> float:
+    """How far a constraint value is out of the bounds declared in the YAML (0 if satisfied)."""
+    if constraint.get("equals") is not None:
+        return abs(value - float(constraint["equals"]))
+    violation = 0.0
+    if constraint.get("lower") is not None:
+        violation = max(violation, float(constraint["lower"]) - value)
+    if constraint.get("upper") is not None:
+        violation = max(violation, value - float(constraint["upper"]))
+    return violation
+
+
 def best_iteration(
     sql_path: str,
+    configuration_file: str,
     metric: str = "n_violated",
     violation_tol: float = 0.01,
     verbose: bool = True,
@@ -689,9 +702,11 @@ def best_iteration(
     """Find the iteration in the SQL that came closest to feasibility.
 
     Scores each iteration by either:
-      - ``metric="n_violated"``: number of constraints with value < -tol
-      - ``metric="sum_violation"``: sum of max(0, -c_i) across all constraints
+      - ``metric="n_violated"``: number of constraints out of their bounds by more than tol
+      - ``metric="sum_violation"``: sum of the violations across all constraints
       - ``metric="worst"``: the single largest constraint violation
+
+    The bounds are those of the constraints in ``configuration_file``.
 
     Ties are broken by ``sum_violation``, then by best objective value
     (smallest, since FAST-OAD minimises the objective).
@@ -700,6 +715,8 @@ def best_iteration(
     for every iteration, and the design-variable values at the winning point.
     Useful to identify a good warm-start point for the next run.
     """
+    constraints = {c["name"]: c for c in parse_optim_vars(configuration_file)["constraints"]}
+
     cr = om.CaseReader(sql_path)
     case_ids = cr.list_cases("driver", out_stream=None)
     if not case_ids:
@@ -710,8 +727,8 @@ def best_iteration(
     summary = []  # one row per iteration
     for i, cid in enumerate(case_ids):
         case = cr.get_case(cid)
-        cns = case.get_constraints()
-        vios = [max(0.0, -float(np.asarray(v).ravel()[0])) for v in cns.values()]
+        cns = case.get_constraints(scaled=False)
+        vios = [_violation(float(np.asarray(v).ravel()[0]), constraints[n]) for n, v in cns.items()]
         n_violated = sum(1 for v in vios if v > violation_tol)
         total = float(sum(vios))
         worst = float(max(vios)) if vios else 0.0
@@ -741,7 +758,8 @@ def best_iteration(
         name: float(np.asarray(v).ravel()[0]) for name, v in best_case.get_design_vars().items()
     }
     best_constraints = {
-        name: float(np.asarray(v).ravel()[0]) for name, v in best_case.get_constraints().items()
+        name: float(np.asarray(v).ravel()[0])
+        for name, v in best_case.get_constraints(scaled=False).items()
     }
 
     if verbose:
@@ -763,7 +781,7 @@ def best_iteration(
         print()
         print("Violated constraints at this iteration:")
         for n, v in sorted(best_constraints.items(), key=lambda kv: kv[1]):
-            if v < -violation_tol:
+            if _violation(v, constraints[n]) > violation_tol:
                 short = ":".join(n.split(":")[-3:])
                 print(f"  {short:<50} {v:+10.4f}")
 
@@ -796,7 +814,7 @@ def export_iteration_as_inputs(
         Path to the SQL recorder file.
     iteration : int
         Which iteration to extract (0-indexed). Use -1 for the final iteration.
-        Use ``best_iteration(sql_path)["best_iter"]`` for the most feasible one.
+        Use ``best_iteration(sql_path, configuration_file)["best_iter"]`` for the most feasible one.
     template_inputs_xml : str
         Path to a working ``problem_inputs.xml`` to use as the template.
     output_xml : str
@@ -1144,9 +1162,9 @@ if __name__ == "__main__":
         print(f"Open {out} in a browser.")
     elif len(sys.argv) >= 3 and sys.argv[1] == "inspect":
         inspect_sql(sys.argv[2])
-    elif len(sys.argv) >= 3 and sys.argv[1] == "best":
-        metric = sys.argv[3] if len(sys.argv) >= 4 else "n_violated"
-        best_iteration(sys.argv[2], metric=metric)
+    elif len(sys.argv) >= 4 and sys.argv[1] == "best":
+        metric = sys.argv[4] if len(sys.argv) >= 5 else "n_violated"
+        best_iteration(sys.argv[2], sys.argv[3], metric=metric)
     elif len(sys.argv) >= 4 and sys.argv[1] == "reextract":
         sql_to_csv_from_yaml(sys.argv[2], sys.argv[3])
     else:
@@ -1156,5 +1174,7 @@ if __name__ == "__main__":
         print("  python optim_iteration_logger.py plot <csv>           - static plot")
         print("  python optim_iteration_logger.py iplot <csv> [html]   - interactive plot")
         print("  python optim_iteration_logger.py inspect <sql>        - list all SQL vars")
-        print("  python optim_iteration_logger.py best <sql> [metric]  - find best iteration")
+        print(
+            "  python optim_iteration_logger.py best <sql> <yaml> [metric]  - find best iteration"
+        )
         print("  python optim_iteration_logger.py reextract <sql> <yaml> - rebuild CSV from SQL")
