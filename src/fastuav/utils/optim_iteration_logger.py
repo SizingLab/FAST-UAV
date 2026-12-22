@@ -56,6 +56,8 @@ import openmdao.api as om
 import pandas as pd
 import yaml
 
+from fastuav.utils.sql_to_csv import short_name
+
 # OpenMDAO renamed the recorder base class across versions:
 #   ≤ 3.27:  openmdao.recorders.base_recorder.BaseRecorder
 #   ≥ 3.28:  openmdao.recorders.case_recorder.CaseRecorder
@@ -238,11 +240,6 @@ def _parse_optim_vars(configuration_file: str) -> Tuple[List[str], List[str], Li
         [v["name"] for v in parsed["constraints"]],
         [v["name"] for v in parsed["objective"]],
     )
-
-
-def _short_name(full_name: str, prefix: str = "") -> str:
-    """Shorten a long variable name for CSV columns."""
-    return prefix + ":".join(full_name.split(":")[-2:])
 
 
 # ---------------------------------------------------------------------------
@@ -479,11 +476,11 @@ def _cases_to_dataframe(
         row = {"iteration": i}
 
         for name in dv_names:
-            row[_short_name(name)] = _safe_get(case, name)
+            row[short_name(name)] = _safe_get(case, name)
         for name in cn_names:
-            row[_short_name(name, "c:")] = _safe_get(case, name)
+            row[short_name(name, "c:")] = _safe_get(case, name)
         for name in obj_names:
-            row[_short_name(name, "obj:")] = _safe_get(case, name)
+            row[short_name(name, "obj:")] = _safe_get(case, name)
 
         records.append(row)
 
@@ -562,9 +559,9 @@ def sql_to_csv_from_yaml(
     # Report which YAML-declared variables had no SQL data
     if verbose and not df.empty:
         all_yaml = (
-            [(_short_name(n), n) for n in dv_names]
-            + [(_short_name(n, "c:"), n) for n in cn_names]
-            + [(_short_name(n, "obj:"), n) for n in obj_names]
+            [(short_name(n), n) for n in dv_names]
+            + [(short_name(n, "c:"), n) for n in cn_names]
+            + [(short_name(n, "obj:"), n) for n in obj_names]
         )
         missing = [
             (short, full)
@@ -610,9 +607,9 @@ def check_yaml_against_csv(
         raise FileNotFoundError(f"CSV not found: {csv_path}")
 
     parsed = parse_optim_vars(configuration_file)
-    yaml_dv = {_short_name(v["name"]) for v in parsed["design_variables"]}
-    yaml_cn = {_short_name(v["name"], "c:") for v in parsed["constraints"]}
-    yaml_obj = {_short_name(v["name"], "obj:") for v in parsed["objective"]}
+    yaml_dv = {short_name(v["name"]) for v in parsed["design_variables"]}
+    yaml_cn = {short_name(v["name"], "c:") for v in parsed["constraints"]}
+    yaml_obj = {short_name(v["name"], "obj:") for v in parsed["objective"]}
     yaml_all = yaml_dv | yaml_cn | yaml_obj
 
     df_cols = set(pd.read_csv(csv_path, nrows=0).columns) - {"iteration"}
