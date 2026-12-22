@@ -141,6 +141,8 @@ class NeuralfoilPolar(om.ExplicitComponent):
 
         if multiple_aoa:
             results["AoA"] = alpha
+            results["CL"] = cl
+            results["CM"] = cm
             cl_max_2d, _ = self._get_max_cl(alpha, cl)
             cl_min_2d, _ = self._get_min_cl(alpha, cl)
             cd_min_2d = np.min(cd)
