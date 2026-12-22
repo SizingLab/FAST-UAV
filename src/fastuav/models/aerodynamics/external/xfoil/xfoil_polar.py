@@ -809,11 +809,12 @@ class XfoilPolar(om.ExternalCodeComp):
 
         # Modify vector length if necessary
         if POLAR_POINT_COUNT < len(alpha):
-            alpha = np.linspace(alpha[0], alpha[-1], POLAR_POINT_COUNT)
-            cl = np.interp(alpha, alpha, cl)
-            cd = np.interp(alpha, alpha, cd)
-            cdp = np.interp(alpha, alpha, cdp)
-            cm = np.interp(alpha, alpha, cm)
+            alpha_interp = np.linspace(alpha[0], alpha[-1], POLAR_POINT_COUNT)
+            cl = np.interp(alpha_interp, alpha, cl)
+            cd = np.interp(alpha_interp, alpha, cd)
+            cdp = np.interp(alpha_interp, alpha, cdp)
+            cm = np.interp(alpha_interp, alpha, cm)
+            alpha = alpha_interp
         else:
             filler = np.zeros(POLAR_POINT_COUNT - len(alpha))
             alpha = np.append(alpha, filler)
