@@ -279,7 +279,7 @@ class NeuralfoilPolar(om.ExplicitComponent):
             str: Path to the temporary file containing the converted airfoil in Selig format.
 
         Raises:
-            ValueError: If the file contains fewer than 3 coordinate points.
+            ValueError: If the file contains fewer than 3 coordinate points or a single surface.
             FileNotFoundError: If the original file path does not exist.
 
         """
@@ -308,29 +308,19 @@ class NeuralfoilPolar(om.ExplicitComponent):
         if len(coords) < 3:
             raise ValueError("Insufficient coordinate points.")
 
-        # Separate upper and lower surfaces based on y values
-        # Use small tolerance to handle floating-point precision issues like -0.0000000
-        upper_coords = []
-        lower_coords = []
-        leading_edge_points = []  # Collect points at (0,0)
-
-        for pt in coords:
-            if pt[1] > 1e-8:  # Clearly positive y - upper surface
-                upper_coords.append(pt)
-            elif pt[1] < -1e-8:  # Clearly negative y - lower surface
-                lower_coords.append(pt)
-            else:  # Near zero y values - need special handling
-                if abs(pt[0]) < 1e-6:  # Leading edge point (0,0)
-                    leading_edge_points.append(pt)
-                else:  # All other points with near-zero y
-                    upper_coords.append(pt)
-
-        # Handle leading edge points: distribute between upper and lower surfaces
-        # Put one in lower surface, rest in upper to maintain proper connectivity
-        if leading_edge_points:
-            lower_coords.append(leading_edge_points[-1])  # Last one to lower
-            if len(leading_edge_points) > 1:
-                upper_coords.extend(leading_edge_points[:-1])  # Rest to upper
+        # Separate the two surfaces where x turns back. The sign of y would not do: the lower
+        # surface of a cambered airfoil can have positive y.
+        x_coords = np.array([pt[0] for pt in coords])
+        direction = np.sign(x_coords[1] - x_coords[0])
+        turning_points = np.where(np.diff(x_coords) * direction < 0)[0]
+        if len(turning_points) == 0:
+            raise ValueError("The airfoil file must describe both surfaces.")
+        first_surface = coords[: turning_points[0] + 1]
+        second_surface = coords[turning_points[0] + 1 :]
+        if max(pt[1] for pt in first_surface) > max(pt[1] for pt in second_surface):
+            upper_coords, lower_coords = first_surface, second_surface
+        else:
+            upper_coords, lower_coords = second_surface, first_surface
 
         # Sort upper surface from trailing edge to leading edge (x decreasing)
         upper = sorted(upper_coords, key=lambda pt: pt[0], reverse=True)
