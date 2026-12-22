@@ -41,8 +41,11 @@ def _parse_optim_vars(configuration_file: str) -> Tuple[List[str], List[str], Li
     return dv, cn, ob
 
 
-def _short(name: str, prefix: str = "") -> str:
-    return prefix + ":".join(name.split(":")[-2:])
+def short_name(name: str, prefix: str = "") -> str:
+    """Drop the "optimization:..." prefix of a long variable name for CSV columns."""
+    for start in ("optimization:variables:", "optimization:constraints:"):
+        name = name.removeprefix(start)
+    return prefix + name
 
 
 def _safe_get(case, name: str) -> float:
@@ -121,11 +124,11 @@ def sql_to_csv(
             continue
         row = {"iteration": i}
         for n in dv_names:
-            row[_short(n)] = _safe_get(case, n)
+            row[short_name(n)] = _safe_get(case, n)
         for n in cn_names:
-            row[_short(n, "c:")] = _safe_get(case, n)
+            row[short_name(n, "c:")] = _safe_get(case, n)
         for n in obj_names:
-            row[_short(n, "obj:")] = _safe_get(case, n)
+            row[short_name(n, "obj:")] = _safe_get(case, n)
         records.append(row)
 
     df = pd.DataFrame(records)

@@ -6,6 +6,7 @@ import openmdao.api as om
 import pytest
 
 from fastuav.utils.optim_iteration_logger import best_iteration
+from fastuav.utils.sql_to_csv import sql_to_csv
 
 BATTERY = "optimization:variables:propulsion:fixedwing:battery:voltage:k"
 ESC = "optimization:variables:propulsion:fixedwing:esc:voltage:k"
@@ -53,3 +54,10 @@ def test_best_iteration_reads_the_upper_bounds(recorded_cases, tmp_path):
     assert result["best_iter"] == 1
     assert [case["n_violated"] for case in result["summary"]] == [1, 0]
     assert result["summary"][0]["worst"] == pytest.approx(0.99)
+
+
+def test_csv_keeps_the_variables_that_end_alike(recorded_cases, tmp_path):
+    df = sql_to_csv(recorded_cases, str(tmp_path / "cases.csv"), verbose=False)
+
+    assert list(df["propulsion:fixedwing:battery:voltage:k"]) == [1.0, 2.0]
+    assert list(df["propulsion:fixedwing:esc:voltage:k"]) == [0.0, 2.0]
