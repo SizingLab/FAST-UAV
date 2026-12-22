@@ -621,7 +621,7 @@ class XfoilPolar(om.ExternalCodeComp):
                 alpha_upper = list(
                     string_to_array(upper_values.loc["alpha", index_upper_reynolds].to_numpy()[0])
                 )
-                alpha_shared = np.array(list(set(alpha_upper).intersection(alpha_lower)))
+                alpha_shared = np.array(sorted(set(alpha_upper).intersection(alpha_lower)))
                 interpolated_result.loc["alpha", index_lower_reynolds] = str(alpha_shared.tolist())
 
                 labels.remove("alpha")
