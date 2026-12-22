@@ -19,6 +19,8 @@ ROOT_CHORD = "data:geometry:wing:root:chord"
 TIP_CHORD = "data:geometry:wing:tip:chord"
 FUSELAGE_DIAMETER = "data:geometry:fuselage:diameter:mid"
 HTP_SURFACE = "data:geometry:tail:horizontal:surface"
+K_HTP = "data:aerodynamics:horizontal_tail:cruise:induced_drag_coefficient"
+HTP_CDP = "data:aerodynamics:horizontal_tail:cruise:CDp"
 
 POLAR_CL = np.linspace(-0.8, 1.3, POLAR_POINT_COUNT)
 INPUTS = {
@@ -111,6 +113,19 @@ def test_reference_area_alone_reuses_the_stored_result(monkeypatch):
     problem.run_model()
 
     assert problem.get_val(CL_ALPHA_HTP)[0] == pytest.approx(2 * reference, rel=1e-12)
+
+
+@pytest.mark.parametrize(
+    "name, value",
+    [(HTP_SURFACE, 2 * INPUTS[HTP_SURFACE][0]), (HTP_CDP, INPUTS[HTP_CDP][0] + 0.01)],
+)
+def test_tail_drag_follows_the_inputs_left_out_of_the_key(name, value):
+    """The tail drag depends on the area ratio and on the polars, even when the VLM is reused."""
+    problem = _problem()
+    problem.set_val(name, value, units=INPUTS[name][1])
+    problem.run_model()
+
+    assert problem.get_val(K_HTP)[0] == pytest.approx(_fresh(K_HTP, **{name: value}), rel=1e-12)
 
 
 def test_cache_stays_bounded():

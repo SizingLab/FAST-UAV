@@ -34,7 +34,7 @@ DEFAULT_NY1 = 3
 DEFAULT_NY2 = 14
 
 # Scalar inputs the cached results depend on: all of them but the two reference areas, which
-# only enter through the tail to wing area ratio and are handled by _rescale_results().
+# only enter through the tail to wing area ratio, in post_processing_htp_ac().
 _CACHE_KEY_INPUTS = (
     "data:geometry:wing:sweep_25",
     "optimization:variables:geometry:wing:lambda",
@@ -246,8 +246,8 @@ class VLMSimpleGeometry(om.ExplicitComponent):
         # the mesh is built from the span, the chords and the fuselage diameter, and a
         # finite-difference step on any of them must miss the cache, otherwise the partial is
         # zero. The area ratio is left out: the raw VLM result is independent of it, so one run
-        # is reused for any area ratio via _rescale_results().
-        # Miss -> run the full VLM and store; hit -> no VLM, just rescale the stored result.
+        # is reused for any area ratio.
+        # Miss -> run the full VLM and store; hit -> no VLM, just post-process the tail.
         geometry_key = tuple(scalarize(inputs[name]) for name in _CACHE_KEY_INPUTS) + (
             mach,
             float(aoa_angle),
@@ -316,68 +316,16 @@ class VLMSimpleGeometry(om.ExplicitComponent):
                 cdp_wing_airfoil,
             )
 
-            # Post-process HTP-aircraft data -------------------------------------------------------
-            (
-                cl_0_htp,
-                cl_aoa_htp,
-                cl_alpha_htp,
-                coef_k_htp,
-                y_vector_htp,
-                cl_vector_htp,
-            ) = self.post_processing_htp_ac(
-                beta,
-                aspect_ratio_htp,
-                area_ratio,
-                mach,
-                aoa_angle,
-                cl_htp_airfoil,
-                cdp_htp_airfoil,
-                htp_0,
-                htp_aoa,
-            )
-
             # Post-process HTP-isolated data -------------------------------------------------------
             cl_alpha_htp_isolated = (
                 scalarize(htp_aoa_isolated["cl"] - htp_0_isolated["cl"])
                 / beta
-                * area_ratio
                 / (aoa_angle * np.pi / 180)
             )
 
-            # Resize vectors -----------------------------------------------------------------------
-
-            y_vector_wing, cl_vector_wing, chord_vector_wing = self.resize_vector(
-                [y_vector_wing, cl_vector_wing, chord_vector_wing]
-            )
-            y_vector_htp, cl_vector_htp = self.resize_vector([y_vector_htp, cl_vector_htp])
-
-            # Store raw results for reuse at any area_ratio
-            results = [
-                scalarize(cl_0_wing),
-                scalarize(cl_x_wing),
-                scalarize(cl_alpha_wing),
-                scalarize(cm_0_wing),
-                np.array(y_vector_wing).tolist(),
-                np.array(cl_vector_wing).tolist(),
-                np.array(chord_vector_wing).tolist(),
-                scalarize(coef_k_wing),
-                scalarize(cl_0_htp),
-                scalarize(cl_aoa_htp),
-                scalarize(cl_alpha_htp),
-                scalarize(cl_alpha_htp_isolated),
-                np.array(y_vector_htp).tolist(),
-                np.array(cl_vector_htp).tolist(),
-                scalarize(coef_k_htp),
-            ]
-            if len(self._aero_cache) >= _CACHE_MAX_SIZE:
-                # Drop the oldest result: every finite-difference step stores one.
-                del self._aero_cache[next(iter(self._aero_cache))]
-            self._aero_cache[geometry_key] = (results, area_ratio)
-
-        # Cache hit: reuse, rescaled to current area_ratio / reference area (no VLM run)
-        else:
-            stored_results, saved_area_ratio = cached
-            (
+            # Store the results of the VLM for reuse at any area ratio
+            cached = (
+                beta,
                 cl_0_wing,
                 cl_x_wing,
                 cl_alpha_wing,
@@ -386,16 +334,17 @@ class VLMSimpleGeometry(om.ExplicitComponent):
                 cl_vector_wing,
                 chord_vector_wing,
                 coef_k_wing,
-                cl_0_htp,
-                cl_aoa_htp,
-                cl_alpha_htp,
+                htp_0,
+                htp_aoa,
                 cl_alpha_htp_isolated,
-                y_vector_htp,
-                cl_vector_htp,
-                coef_k_htp,
-            ) = self._rescale_results(stored_results, area_ratio, saved_area_ratio)
+            )
+            if len(self._aero_cache) >= _CACHE_MAX_SIZE:
+                # Drop the oldest result: every finite-difference step stores one.
+                del self._aero_cache[next(iter(self._aero_cache))]
+            self._aero_cache[geometry_key] = cached
 
-        return (
+        (
+            beta,
             cl_0_wing,
             cl_x_wing,
             cl_alpha_wing,
@@ -404,44 +353,38 @@ class VLMSimpleGeometry(om.ExplicitComponent):
             cl_vector_wing,
             chord_vector_wing,
             coef_k_wing,
+            htp_0,
+            htp_aoa,
+            cl_alpha_htp_isolated,
+        ) = cached
+
+        # Post-process HTP-aircraft data. Done on a cache hit too: it depends on the area ratio
+        # and on the airfoil polars, which are not in the key.
+        (
             cl_0_htp,
             cl_aoa_htp,
             cl_alpha_htp,
-            cl_alpha_htp_isolated,
+            coef_k_htp,
             y_vector_htp,
             cl_vector_htp,
-            coef_k_htp,
+        ) = self.post_processing_htp_ac(
+            beta,
+            aspect_ratio_htp,
+            area_ratio,
+            mach,
+            aoa_angle,
+            cl_htp_airfoil,
+            cdp_htp_airfoil,
+            htp_0,
+            htp_aoa,
         )
+        cl_alpha_htp_isolated = cl_alpha_htp_isolated * area_ratio
 
-    def _rescale_results(self, results, area_ratio, saved_area_ratio):
-        """
-        Adapt a cached VLM result to the current reference areas WITHOUT re-running the VLM.
-
-        A cache hit means the same mesh, so the wing results are returned as stored. Only the
-        tail to wing area ratio can differ, and the HTP terms scale linearly with it.
-
-        :param results: raw cached results (15 entries)
-        :param area_ratio: current tail/wing area ratio
-        :param saved_area_ratio: area ratio at which the cached result was computed
-        :return: 15-element aerodynamic results tuple, rescaled to the current area ratio
-        """
-        area_scale = area_ratio / saved_area_ratio
-
-        cl_0_wing = scalarize(results[0])
-        cl_x_wing = scalarize(results[1])
-        cl_alpha_wing = scalarize(results[2])
-        cm_0_wing = scalarize(results[3])
-        y_vector_wing = np.array(results[4])
-        cl_vector_wing = np.array(results[5])
-        chord_vector_wing = np.array(results[6])
-        coef_k_wing = scalarize(results[7])
-        cl_0_htp = scalarize(results[8]) * area_scale
-        cl_aoa_htp = scalarize(results[9]) * area_scale
-        cl_alpha_htp = scalarize(results[10]) * area_scale
-        cl_alpha_htp_isolated = scalarize(results[11]) * area_scale
-        y_vector_htp = np.array(results[12])
-        cl_vector_htp = np.array(results[13])
-        coef_k_htp = scalarize(results[14]) * area_scale
+        # Resize vectors
+        y_vector_wing, cl_vector_wing, chord_vector_wing = self.resize_vector(
+            [y_vector_wing, cl_vector_wing, chord_vector_wing]
+        )
+        y_vector_htp, cl_vector_htp = self.resize_vector([y_vector_htp, cl_vector_htp])
 
         return (
             cl_0_wing,
