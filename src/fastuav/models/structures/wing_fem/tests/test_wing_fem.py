@@ -4,6 +4,7 @@ Checks of the FEM wing models: loads, buckling width, singular solve, spar const
 
 import numpy as np
 import openmdao.api as om
+import pytest
 
 from fastuav.models.structures.wing_fem.fe_core.assembly import solve_clamped
 from fastuav.models.structures.wing_fem.wingbox import wingbox_model
@@ -36,3 +37,23 @@ def test_failed_solve_penalises_the_wingbox(monkeypatch):
     prob.run_model()
     assert prob["data:constraints:structures:wing:failure_margin"] == WingboxModel._PENALTY_MARGIN
     assert prob["data:constraints:structures:wing:buckling_margin"] == WingboxModel._PENALTY_MARGIN
+
+
+@pytest.mark.parametrize("n_span", [1, 4, 10])
+def test_wingbox_loads_keep_the_lift_and_the_root_moment(monkeypatch, n_span):
+    loads = {}
+
+    def solve(K, F, fixed):
+        loads["F"] = F.reshape(-1, 6)[:, 2]
+        return solve_clamped(K, F, fixed)
+
+    monkeypatch.setattr(wingbox_model, "solve_clamped", solve)
+    # Linear load, from 200 N/m at the root to 0 at the tip
+    prob = _wingbox(n_span, 2, np.linspace(200.0, 0.0, n_span + 1))
+    prob.run_model()
+    lift = loads["F"].reshape(n_span + 1, -1).sum(axis=1)
+    semi_span = SPAN / 2.0
+    assert lift.sum() == pytest.approx(200.0 * semi_span / 2.0)
+    assert lift @ np.linspace(0.0, semi_span, n_span + 1) == pytest.approx(
+        200.0 * semi_span**2 / 6.0
+    )

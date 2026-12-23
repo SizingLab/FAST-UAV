@@ -99,13 +99,16 @@ def solve_wingbox(
     K = assemble(n_nodes, elements)
 
     # --- vertical lift applied at each station's nodes ---
+    # The load is linear between stations: its integral against the linear shape
+    # functions keeps both the lift and the root bending moment.
     y = mesh["y_stations"]
-    F = np.zeros(n_nodes * 6, dtype=np.result_type(q_stations, y, float))
-    for j, snodes in enumerate(mesh["station_nodes"]):
-        lo = y[j] - y[j - 1] if j > 0 else 0.0
-        hi = y[j + 1] - y[j] if j < len(y) - 1 else 0.0
-        trib = 0.5 * (lo + hi)
-        Fz = q_stations[j] * trib
+    F_stations = np.zeros(len(y), dtype=np.result_type(q_stations, y, float))
+    for j in range(len(y) - 1):
+        bay = y[j + 1] - y[j]
+        F_stations[j] += bay * (2.0 * q_stations[j] + q_stations[j + 1]) / 6.0
+        F_stations[j + 1] += bay * (q_stations[j] + 2.0 * q_stations[j + 1]) / 6.0
+    F = np.zeros(n_nodes * 6, dtype=F_stations.dtype)
+    for Fz, snodes in zip(F_stations, mesh["station_nodes"]):
         for n in snodes:
             F[n * 6 + 2] += Fz / len(snodes)
 
