@@ -21,6 +21,7 @@ FUSELAGE_DIAMETER = "data:geometry:fuselage:diameter:mid"
 HTP_SURFACE = "data:geometry:tail:horizontal:surface"
 K_HTP = "data:aerodynamics:horizontal_tail:cruise:induced_drag_coefficient"
 CL_ALPHA_WING = "data:aerodynamics:wing:cruise:CL_alpha"
+MACH = "data:aerodynamics:cruise:mach"
 WING_SWEEP = "data:geometry:wing:sweep_25"
 HTP_SWEEP = "data:geometry:tail:horizontal:sweep_25"
 HTP_SPAN = "data:geometry:tail:horizontal:span"
@@ -56,7 +57,7 @@ INPUTS = {
     "data:aerodynamics:wing:cruise:CDp": (0.01 + 0.01 * POLAR_CL**2, None),
     "data:aerodynamics:horizontal_tail:cruise:CL": (POLAR_CL, None),
     "data:aerodynamics:horizontal_tail:cruise:CDp": (0.01 + 0.01 * POLAR_CL**2, None),
-    "data:aerodynamics:cruise:mach": (0.0471, None),
+    MACH: (0.0471, None),
     "mission:sizing:main_route:cruise:altitude": (150.0, "m"),
 }
 
@@ -104,6 +105,21 @@ def test_partials_see_the_planform(name):
 
     assert abs(expected) > 1e-3
     assert declared == pytest.approx(expected, rel=1e-3)
+
+
+def test_partials_see_the_mach_number():
+    """The Mach number must not be rounded, otherwise its partial is zero."""
+    step = 1e-4
+    value = INPUTS[MACH][0]
+    expected = (
+        _fresh(CL_ALPHA_WING, **{MACH: value + step})
+        - _fresh(CL_ALPHA_WING, **{MACH: value - step})
+    ) / (2 * step)
+
+    declared = _problem().compute_totals(of=[CL_ALPHA_WING], wrt=[MACH])[(CL_ALPHA_WING, MACH)]
+
+    assert abs(expected) > 1e-2
+    assert declared[0, 0] == pytest.approx(expected, rel=1e-3)
 
 
 @pytest.mark.parametrize(

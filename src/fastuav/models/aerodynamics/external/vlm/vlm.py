@@ -218,8 +218,8 @@ class VLMSimpleGeometry(om.ExplicitComponent):
         P2--A--------P1
         """
 
-        # Fix mach number of digits to consider similar results
-        mach = round(scalarize(mach) * 1e3) / 1e3
+        # The Mach number is not rounded: a finite-difference step on it must change the result
+        mach = scalarize(mach)
 
         # Get inputs necessary to define global geometry
         if self.options["low_speed_aero"]:
