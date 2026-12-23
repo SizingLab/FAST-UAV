@@ -714,6 +714,7 @@ class VLMSimpleGeometry(om.ExplicitComponent):
         root_chord = inputs["data:geometry:wing:root:chord"]
         tip_chord = inputs["data:geometry:wing:tip:chord"]
         flap_span_ratio = inputs["data:geometry:flap:span_ratio"]
+        tan_sweep_25 = np.tan(np.deg2rad(inputs["data:geometry:wing:sweep_25"]))
 
         # Initial data (zero matrix/array)
         y_panel = self.wing["y_panel"]
@@ -738,7 +739,8 @@ class VLMSimpleGeometry(om.ExplicitComponent):
         )
         x_le = np.where(
             indices >= self.ny1,
-            y_tapered_section * (root_chord - tip_chord) / (4 * (semi_span - y2_wing)),
+            y_tapered_section
+            * (tan_sweep_25 + (root_chord - tip_chord) / (4 * (semi_span - y2_wing))),
             x_le,
         )
 
@@ -755,7 +757,8 @@ class VLMSimpleGeometry(om.ExplicitComponent):
         )
         x_le = np.where(
             indices >= self.ny1 + self.ny2,
-            y_tapered_section * (root_chord - tip_chord) / (4 * (semi_span - y2_wing)),
+            y_tapered_section
+            * (tan_sweep_25 + (root_chord - tip_chord) / (4 * (semi_span - y2_wing))),
             x_le,
         )
 
@@ -791,6 +794,7 @@ class VLMSimpleGeometry(om.ExplicitComponent):
         semi_span = inputs["data:geometry:tail:horizontal:span"] / 2.0
         root_chord = inputs["data:geometry:tail:horizontal:root:chord"]
         tip_chord = inputs["data:geometry:tail:horizontal:tip:chord"]
+        tan_sweep_25 = np.tan(np.deg2rad(inputs["data:geometry:tail:horizontal:sweep_25"]))
 
         # Initial data (zero matrix/array)
         y_panel = self.htp["y_panel"]
@@ -799,7 +803,7 @@ class VLMSimpleGeometry(om.ExplicitComponent):
         indices = np.indices(y_panel.shape)[0].astype(float)
         y_panel = semi_span * indices / self.n_y
         chord = root_chord + (tip_chord - root_chord) * y_panel / semi_span
-        x_le = y_panel * (root_chord - tip_chord) / (4 * semi_span)
+        x_le = y_panel * (tan_sweep_25 + (root_chord - tip_chord) / (4 * semi_span))
 
         # Mirror the right side to define the left side for  y_panel, x_le and chord
         y_panel[self.n_y + 1 :] = -y_panel[1 : self.n_y + 1]

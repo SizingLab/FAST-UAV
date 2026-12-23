@@ -20,11 +20,17 @@ TIP_CHORD = "data:geometry:wing:tip:chord"
 FUSELAGE_DIAMETER = "data:geometry:fuselage:diameter:mid"
 HTP_SURFACE = "data:geometry:tail:horizontal:surface"
 K_HTP = "data:aerodynamics:horizontal_tail:cruise:induced_drag_coefficient"
+CL_ALPHA_WING = "data:aerodynamics:wing:cruise:CL_alpha"
+WING_SWEEP = "data:geometry:wing:sweep_25"
+HTP_SWEEP = "data:geometry:tail:horizontal:sweep_25"
+HTP_SPAN = "data:geometry:tail:horizontal:span"
+HTP_ROOT_CHORD = "data:geometry:tail:horizontal:root:chord"
+HTP_TIP_CHORD = "data:geometry:tail:horizontal:tip:chord"
 HTP_CDP = "data:aerodynamics:horizontal_tail:cruise:CDp"
 
 POLAR_CL = np.linspace(-0.8, 1.3, POLAR_POINT_COUNT)
 INPUTS = {
-    "data:geometry:wing:sweep_25": (0.0, "deg"),
+    WING_SWEEP: (0.0, "deg"),
     "optimization:variables:geometry:wing:lambda": (0.577, None),
     "optimization:variables:geometry:wing:AR": (8.6, None),
     "data:geometry:wing:kink:span_ratio": (0.0, None),
@@ -35,13 +41,13 @@ INPUTS = {
     SPAN: (2.1647, "m"),
     "data:geometry:flap:span_ratio": (0.7, None),
     "data:geometry:flap:chord_ratio": (0.15, None),
-    "data:geometry:tail:horizontal:sweep_25": (4.0, "deg"),
+    HTP_SWEEP: (4.0, "deg"),
     "data:geometry:tail:horizontal:lambda": (0.9, None),
     "optimization:variables:geometry:tail:horizontal:AR": (6.0, None),
-    "data:geometry:tail:horizontal:span": (0.5482, "m"),
+    HTP_SPAN: (0.5482, "m"),
     "data:geometry:tail:horizontal:MAC:length": (0.0915, "m"),
-    "data:geometry:tail:horizontal:root:chord": (0.0962, "m"),
-    "data:geometry:tail:horizontal:tip:chord": (0.0866, "m"),
+    HTP_ROOT_CHORD: (0.0962, "m"),
+    HTP_TIP_CHORD: (0.0866, "m"),
     HTP_SURFACE: (0.0501, "m**2"),
     FUSELAGE_DIAMETER: (0.3, "m"),
     "data:geometry:wing:dihedral": (0.0, "rad"),
@@ -98,6 +104,32 @@ def test_partials_see_the_planform(name):
 
     assert abs(expected) > 1e-3
     assert declared == pytest.approx(expected, rel=1e-3)
+
+
+@pytest.mark.parametrize(
+    "surface, sweep, root_chord, tip_chord, span, y_root",
+    [
+        ("wing", WING_SWEEP, ROOT_CHORD, TIP_CHORD, SPAN, INPUTS[FUSELAGE_DIAMETER][0] / 2),
+        ("htp", HTP_SWEEP, HTP_ROOT_CHORD, HTP_TIP_CHORD, HTP_SPAN, 0.0),
+    ],
+)
+def test_mesh_follows_the_quarter_chord_sweep(surface, sweep, root_chord, tip_chord, span, y_root):
+    """The quarter-chord line of the mesh must have the sweep given in the inputs."""
+    mesh = getattr(_problem(**{sweep: 20.0}).model.vlm, surface)
+    tip = np.argmax(mesh["y_panel"])
+    x_quarter_chord = mesh["x_le"] + mesh["chord"] / 4
+
+    assert mesh["chord"][0] == pytest.approx(INPUTS[root_chord][0])
+    assert mesh["chord"][tip] == pytest.approx(INPUTS[tip_chord][0])
+    assert (x_quarter_chord[tip] - x_quarter_chord[0]) / (
+        INPUTS[span][0] / 2 - y_root
+    ) == pytest.approx(np.tan(np.radians(20.0)))
+
+
+@pytest.mark.parametrize("output, sweep", [(CL_ALPHA_WING, WING_SWEEP), (CL_ALPHA_HTP, HTP_SWEEP)])
+def test_sweep_lowers_the_lift_slope(output, sweep):
+    """A swept surface has a lower lift slope than a straight one."""
+    assert _fresh(output, **{sweep: 30.0}) < 0.95 * _fresh(output, **{sweep: 0.0})
 
 
 def test_reference_area_alone_reuses_the_stored_result(monkeypatch):
