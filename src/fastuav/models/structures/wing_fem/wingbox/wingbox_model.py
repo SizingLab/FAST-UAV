@@ -69,24 +69,20 @@ def solve_wingbox(
     G_cap = E_cap / (2.0 * (1.0 + nu_cap))
 
     elements = []  # (node_ids, K_global)
-    skin_records = []  # (node_ids, t, eta)
     # --- skin shells ---
-    for q, eta in mesh["skin_quads"]:
-        t = _taper(t_skin_root, t_skin_tip, eta)
-        K, _ = shell_stiffness(nodes[list(q)], E_skin, nu, t)
-        elements.append((q, K))
-        skin_records.append((q, t, eta))
+    skin_quads = np.array([q for q, _ in mesh["skin_quads"]])
+    t_skin = np.array([_taper(t_skin_root, t_skin_tip, eta) for _, eta in mesh["skin_quads"]])
+    K_skin, _ = shell_stiffness(nodes[skin_quads], E_skin, nu, t_skin)
+    elements.extend(zip(skin_quads, K_skin))
     # --- rib shells ---
-    for q, eta in mesh["rib_quads"]:
-        K, _ = shell_stiffness(nodes[list(q)], E_skin, nu, t_rib)
-        elements.append((q, K))
+    rib_quads = np.array([q for q, _ in mesh["rib_quads"]])
+    K_rib, _ = shell_stiffness(nodes[rib_quads], E_skin, nu, np.full(len(rib_quads), t_rib))
+    elements.extend(zip(rib_quads, K_rib))
     # --- spar-web shells ---
-    web_records = []  # (node_ids, t, eta)
-    for q, eta in mesh["web_quads"]:
-        t = _taper(t_web_root, t_web_tip, eta)
-        K, _ = shell_stiffness(nodes[list(q)], E_web, nu, t)
-        elements.append((q, K))
-        web_records.append((q, t, eta))
+    web_quads = np.array([q for q, _ in mesh["web_quads"]])
+    t_web = np.array([_taper(t_web_root, t_web_tip, eta) for _, eta in mesh["web_quads"]])
+    K_web, _ = shell_stiffness(nodes[web_quads], E_web, nu, t_web)
+    elements.extend(zip(web_quads, K_web))
     # --- cap beams ---
     cap_records = []
     for e, eta in mesh["cap_beams"]:
@@ -120,9 +116,10 @@ def solve_wingbox(
     u_skin = []
     u_skin_buck = []
     skin_mass = 0.0
-    for q, t, eta in skin_records:
-        coords = nodes[list(q)]
-        sigma_m, vm_t, vm_b = membrane_stress(coords, E_skin, nu, t, u[node_dofs(q)])
+    u_elem = np.array([u[node_dofs(q)] for q in skin_quads])
+    stresses = zip(*membrane_stress(nodes[skin_quads], E_skin, nu, t_skin, u_elem))
+    for q, t, (sigma_m, vm_t, vm_b) in zip(skin_quads, t_skin, stresses):
+        coords = nodes[q]
         u_skin.append(cs_max([vm_t, vm_b]) / sig_skin)
         skin_mass += _quad_area(coords) * t * rho_skin
         # Local x runs root->tip (edge 0->1), so sigma_m[0] is the spanwise
@@ -153,9 +150,10 @@ def solve_wingbox(
     u_web = []
     u_web_buck = []
     web_mass = 0.0
-    for q, t, eta in web_records:
-        coords = nodes[list(q)]
-        sigma_m, vm_t, vm_b = membrane_stress(coords, E_web, nu, t, u[node_dofs(q)])
+    u_elem = np.array([u[node_dofs(q)] for q in web_quads])
+    stresses = zip(*membrane_stress(nodes[web_quads], E_web, nu, t_web, u_elem))
+    for q, t, (sigma_m, vm_t, vm_b) in zip(web_quads, t_web, stresses):
+        coords = nodes[q]
         u_web.append(cs_max([vm_t, vm_b]) / sig_web)
         web_mass += _quad_area(coords) * t * rho_web
         # The web carries the transverse shear: sigma_m[2] is the in-plane shear
