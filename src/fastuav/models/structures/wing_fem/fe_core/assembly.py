@@ -53,8 +53,7 @@ def solve_clamped(K, F, fixed_dofs):
         u[free] = np.linalg.solve(Kff, F[free])
     except np.linalg.LinAlgError:
         # Singular reduced stiffness (e.g. a degenerate mesh probed by the
-        # optimiser). Fall back to a least-squares solve so the caller gets a
-        # finite (if meaningless) result instead of a raised exception; the
-        # model layer sanitises non-finite results into a feasibility penalty.
-        u[free] = np.linalg.lstsq(Kff, F[free], rcond=None)[0]
+        # optimiser): the model layer turns non-finite displacements into a
+        # feasibility penalty.
+        u[free] = np.nan
     return u
