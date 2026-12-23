@@ -94,7 +94,7 @@ class FixedwingCruiseThrust(om.ExplicitComponent):
         self.add_input("optimization:variables:weight:mtow:guess", val=np.nan, units="kg")
         self.add_input("data:propulsion:%s:propeller:number" % propulsion_id, val=1.0, units=None)
         self.add_input("data:geometry:wing:loading", val=np.nan, units="N/m**2")
-        self.add_input("optimization:variables:aerodynamics:CD0:guess", val=0.04, units=None)
+        self.add_input("optimization:variables:aerodynamics:CD0:guess", val=np.nan, units=None)
         self.add_input("data:aerodynamics:CDi:K", val=np.nan, units=None)
         self.add_input("mission:sizing:main_route:cruise:altitude", val=150.0, units="m")
         self.add_input(
@@ -142,6 +142,141 @@ class FixedwingCruiseThrust(om.ExplicitComponent):
 
         outputs["data:propulsion:%s:propeller:thrust:cruise" % propulsion_id] = F_pro_cruise
         outputs["data:propulsion:%s:propeller:AoA:cruise" % propulsion_id] = alpha_cr
+
+
+class FixedwingCruiseThrustVLM(om.ExplicitComponent):
+    """
+    Thrust for the desired cruise speed, in fixed wing configuration.
+    """
+
+    def initialize(self):
+        self.options.declare("propulsion_id", default=FW_PROPULSION, values=[FW_PROPULSION])
+
+    def setup(self):
+        propulsion_id = self.options["propulsion_id"]
+        self.add_input("optimization:variables:weight:mtow:guess", val=np.nan, units="kg")
+        self.add_input("data:propulsion:%s:propeller:number" % propulsion_id, val=1.0, units=None)
+        self.add_input("data:geometry:wing:loading", val=np.nan, units="N/m**2")
+        self.add_input("optimization:variables:aerodynamics:CD0:guess", val=np.nan, units=None)
+        self.add_input("optimization:variables:aerodynamics:CDi:K:guess", val=np.nan, units=None)
+        self.add_input("mission:sizing:main_route:cruise:altitude", val=150.0, units="m")
+        self.add_input(
+            "mission:sizing:main_route:cruise:speed:%s" % propulsion_id, val=0.0, units="m/s"
+        )
+        self.add_input("mission:sizing:dISA", val=0.0, units="K")
+        self.add_output("data:propulsion:%s:propeller:thrust:cruise" % propulsion_id, units="N")
+        self.add_output("data:propulsion:%s:propeller:AoA:cruise" % propulsion_id, units="rad")
+
+    def setup_partials(self):
+        # The rotor disk angle of attack is a constant: only the thrust has partials.
+        propulsion_id = self.options["propulsion_id"]
+        self.declare_partials(
+            "data:propulsion:%s:propeller:thrust:cruise" % propulsion_id, "*", method="exact"
+        )
+
+    def compute(self, inputs, outputs):
+        # UAV configuration
+        propulsion_id = self.options["propulsion_id"]
+        Npro = inputs["data:propulsion:%s:propeller:number" % propulsion_id]
+        WS = inputs["data:geometry:wing:loading"]
+
+        # Flight parameters
+        V_cruise = inputs["mission:sizing:main_route:cruise:speed:%s" % propulsion_id]
+        altitude_cruise = inputs["mission:sizing:main_route:cruise:altitude"]
+        dISA = inputs["mission:sizing:dISA"]
+        atm = AtmosphereWithPartials(altitude_cruise, dISA, altitude_in_feet=False)
+        atm.true_airspeed = V_cruise
+        q_cruise = atm.dynamic_pressure
+
+        # Weight
+        m_uav_guess = inputs["optimization:variables:weight:mtow:guess"]
+        Weight = m_uav_guess * g  # [N]
+
+        # Induced drag parameter
+        K = inputs["optimization:variables:aerodynamics:CDi:K:guess"]
+
+        # Parasitic drag parameter
+        CD_0_guess = inputs["optimization:variables:aerodynamics:CD0:guess"]
+
+        # Thrust and trim calculation (equilibrium)
+        TW_cruise = (
+            q_cruise * CD_0_guess / WS + K / q_cruise * WS
+        )  # [-] thrust-to-weight ratio in cruise conditions
+        F_pro_cruise = TW_cruise * Weight / Npro  # [N] Thrust per propeller for cruise
+        alpha_cr = np.pi / 2  # [rad] Rotor disk Angle of Attack (assumption: axial flight)
+
+        outputs["data:propulsion:%s:propeller:thrust:cruise" % propulsion_id] = F_pro_cruise
+        outputs["data:propulsion:%s:propeller:AoA:cruise" % propulsion_id] = alpha_cr
+
+    def compute_partials(self, inputs, partials):
+        propulsion_id = self.options["propulsion_id"]
+        Npro = inputs["data:propulsion:%s:propeller:number" % propulsion_id]
+        WS = inputs["data:geometry:wing:loading"]
+        out_id_1 = "data:propulsion:%s:propeller:thrust:cruise" % propulsion_id
+
+        # Flight parameters
+        V_cruise = inputs["mission:sizing:main_route:cruise:speed:%s" % propulsion_id]
+        altitude_cruise = inputs["mission:sizing:main_route:cruise:altitude"]
+        dISA = inputs["mission:sizing:dISA"]
+        atm = AtmosphereWithPartials(altitude_cruise, dISA, altitude_in_feet=False)
+        atm.true_airspeed = V_cruise
+        q_cruise = atm.dynamic_pressure
+        rho = atm.density
+
+        # Density derivatives
+        drho_dh = atm.partial_density_altitude
+        # stdatm treats dISA as a temperature offset at fixed pressure, so rho varies as 1 / T
+        drho_ddISA = -rho / atm.temperature
+
+        # Weight
+        m_uav_guess = inputs["optimization:variables:weight:mtow:guess"]
+        Weight = m_uav_guess * g  # [N]
+
+        # Induced drag parameters
+        K = inputs["optimization:variables:aerodynamics:CDi:K:guess"]
+
+        # Parasitic drag parameters
+        CD_0_guess = inputs["optimization:variables:aerodynamics:CD0:guess"]
+
+        # Thrust calculation (equilibrium)
+        TW_cruise = (
+            q_cruise * CD_0_guess / WS + K / q_cruise * WS
+        )  # thrust-to-weight ratio in cruise conditions [-]
+
+        partials[out_id_1, "optimization:variables:aerodynamics:CD0:guess"] = (
+            q_cruise / WS * Weight / Npro
+        )
+
+        partials[out_id_1, "optimization:variables:aerodynamics:CDi:K:guess"] = (
+            WS / q_cruise * Weight / Npro
+        )
+
+        # ∂(q_cruise)/∂(V_cruise) = ∂(0.5 * ρ * V^2)/∂(V_cruise) = ρ * V_cruise
+        partials[out_id_1, "mission:sizing:main_route:cruise:speed:%s" % propulsion_id] = (
+            rho * V_cruise * (CD_0_guess / WS - K / (q_cruise**2) * WS) * Weight / Npro
+        )
+        # ∂(q_cruise)/∂(h) = 0.5 * V^2 * d(rho)/d(dISA)
+        partials[out_id_1, "mission:sizing:main_route:cruise:altitude"] = (
+            0.5 * V_cruise**2 * drho_dh * (CD_0_guess / WS - K / (q_cruise**2) * WS) * Weight / Npro
+        )
+        # ∂(q_cruise)/∂(dISA) = 0.5 * V^2 * d(rho)/d(dISA)
+        partials[out_id_1, "mission:sizing:dISA"] = (
+            0.5
+            * V_cruise**2
+            * drho_ddISA
+            * (CD_0_guess / WS - K / (q_cruise**2) * WS)
+            * Weight
+            / Npro
+        )
+
+        partials[out_id_1, "data:geometry:wing:loading"] = (
+            (-q_cruise * CD_0_guess / WS**2 + K / q_cruise) * Weight / Npro
+        )
+
+        partials[out_id_1, "optimization:variables:weight:mtow:guess"] = TW_cruise * g / Npro
+        partials[out_id_1, "data:propulsion:%s:propeller:number" % propulsion_id] = (
+            -TW_cruise * Weight / Npro**2
+        )
 
 
 class NoCruise(om.ExplicitComponent):
