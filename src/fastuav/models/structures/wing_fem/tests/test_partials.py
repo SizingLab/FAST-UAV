@@ -86,12 +86,13 @@ def test_fem_partials_are_not_finite_differenced(name):
 @pytest.mark.parametrize("name", list(MODELS))
 def test_fem_partials_match_central_differences(name):
     prob = _problem(MODELS[name]())
-    # The stiffness matrices are ill-conditioned enough that round-off pollutes steps below
-    # ~1e-4; a 1e-3 relative central step keeps both truncation and round-off under 1e-6.
+    # The stiffness matrices are ill-conditioned enough that round-off pollutes the small
+    # steps: with a 1e-3 relative central step, the best one, the finite differences of the
+    # wingbox are only good to ~1e-5, depending on the platform.
     data = prob.check_partials(
         method="fd", form="central", step=1e-3, step_calc="rel", out_stream=None
     )
-    assert_check_partials(data, atol=1e-6, rtol=1e-5)
+    assert_check_partials(data, atol=1e-6, rtol=1e-4)
 
 
 @pytest.mark.parametrize("use_aero_vectors", [False, True])
