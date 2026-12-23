@@ -121,16 +121,17 @@ def solve_wingbox(
     skin_mass = 0.0
     u_elem = np.array([u[node_dofs(q)] for q in skin_quads])
     stresses = zip(*membrane_stress(nodes[skin_quads], E_skin, nu, t_skin, u_elem))
-    for q, t, (sigma_m, vm_t, vm_b) in zip(skin_quads, t_skin, stresses):
+    for q, edge, t, (sigma_m, vm_t, vm_b) in zip(skin_quads, mesh["skin_edges"], t_skin, stresses):
         coords = nodes[q]
         u_skin.append(cs_max([vm_t, vm_b]) / sig_skin)
         skin_mass += _quad_area(coords) * t * rho_skin
         # Local x runs root->tip (edge 0->1), so sigma_m[0] is the spanwise
-        # membrane stress; only compressed panels (sx < 0) can buckle. The
-        # buckling width is the chordwise panel dimension (transverse to load).
+        # membrane stress; only compressed panels (sx < 0) can buckle. The skin is
+        # only supported by the spars, so the buckling width is the spar-to-spar
+        # distance, not the chordwise size of the element.
         sx = sigma_m[0]
         if np.real(sx) < 0.0:
-            b = cs_norm(coords[3] - coords[0])
+            b = cs_norm(nodes[edge[1]] - nodes[edge[0]])
             sig_cr = plate_buckling_stress(E_skin, t, b, nu=nu, kc=kc_skin)
             u_skin_buck.append(-sx / sig_cr)
 

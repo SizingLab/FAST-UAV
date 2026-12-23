@@ -44,7 +44,8 @@ def build_wingbox_mesh(
     Returns a dict describing the half-span wingbox mesh:
 
     ``nodes`` (N,3); ``skin_quads``/``rib_quads``/``web_quads`` lists of
-    (4 node-ids, eta); ``cap_beams`` list of (2 node-ids, eta);
+    (4 node-ids, eta); ``skin_edges`` list of the (front spar, rear spar) node-ids
+    at the inboard station of each skin quad; ``cap_beams`` list of (2 node-ids, eta);
     ``root_nodes`` (clamped); ``station_nodes`` (list per station, for load
     application); ``y_stations``.
     """
@@ -72,7 +73,7 @@ def build_wingbox_mesh(
         span = np.real(semi_span)
         return float(np.mean(np.real(nodes[list(ids), 1]))) / span if span > 0 else 0.0
 
-    skin_quads, rib_quads, web_quads, cap_beams = [], [], [], []
+    skin_quads, skin_edges, rib_quads, web_quads, cap_beams = [], [], [], [], []
 
     # Skins (upper surf=0, lower surf=1).
     for surf in (0, 1):
@@ -85,6 +86,7 @@ def build_wingbox_mesh(
                     nid(j, i + 1, surf),
                 )
                 skin_quads.append((q, eta_of(q)))
+                skin_edges.append((nid(j, 0, surf), nid(j, n_chord, surf)))
 
     # Ribs (vertical, chordwise) at every station.
     for j in range(n_span + 1):
@@ -120,6 +122,7 @@ def build_wingbox_mesh(
     return {
         "nodes": nodes,
         "skin_quads": skin_quads,
+        "skin_edges": skin_edges,
         "rib_quads": rib_quads,
         "web_quads": web_quads,
         "cap_beams": cap_beams,

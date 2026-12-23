@@ -57,3 +57,20 @@ def test_wingbox_loads_keep_the_lift_and_the_root_moment(monkeypatch, n_span):
     assert lift @ np.linspace(0.0, semi_span, n_span + 1) == pytest.approx(
         200.0 * semi_span**2 / 6.0
     )
+
+
+def test_skin_buckling_width_is_the_spar_to_spar_distance(monkeypatch):
+    widths = []
+    critical_stress = wingbox_model.plate_buckling_stress
+
+    def record(E, t, b, nu, kc):
+        if kc == 4.0:  # skin panels
+            widths.append(float(np.real(b)))
+        return critical_stress(E, t, b, nu=nu, kc=kc)
+
+    monkeypatch.setattr(wingbox_model, "plate_buckling_stress", record)
+    prob = _wingbox(4, 6, np.linspace(200.0, 0.0, 5))
+    prob.run_model()
+    # The box covers half of the chord, which goes from 0.30 m to 0.16 m
+    assert max(widths) == pytest.approx(0.15)
+    assert min(widths) > 0.08
