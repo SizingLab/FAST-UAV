@@ -129,13 +129,20 @@ class WingLoadDistribution(om.ExplicitComponent):
             np.max(np.abs(inputs["data:aerodynamics:wing:low_speed:CL_vector"])) > 0.0
         )
 
+    @staticmethod
+    def _vlm_order(inputs):
+        # The VLM completes its vectors with zeros: keep the stations that have a chord,
+        # sorted by y in case the VLM mesh is not ascending.
+        stations = np.flatnonzero(inputs["data:aerodynamics:wing:low_speed:chord_vector"] > 0.0)
+        y_vlm = inputs["data:aerodynamics:wing:low_speed:Y_vector"]
+        return stations[np.argsort(y_vlm[stations])]
+
     def _source_shape(self, inputs, semi_span):
         if self._uses_vlm_shape(inputs):
-            # Sort by y in case the VLM mesh is not ascending.
             y_vlm = np.asarray(inputs["data:aerodynamics:wing:low_speed:Y_vector"])
             cl_vlm = np.asarray(inputs["data:aerodynamics:wing:low_speed:CL_vector"])
             chord_vlm = np.asarray(inputs["data:aerodynamics:wing:low_speed:chord_vector"])
-            order = np.argsort(y_vlm)
+            order = self._vlm_order(inputs)
             return y_vlm[order], (cl_vlm * chord_vlm)[order]
         # Elliptical stand-in from geometry only.
         y_src = np.linspace(0.0, semi_span, SPAN_MESH_POINT)
@@ -184,7 +191,7 @@ class WingLoadDistribution(om.ExplicitComponent):
             return
 
         y_vlm, cl_vlm, chord_vlm = (np.asarray(inputs[name], dtype=float) for name in vectors)
-        order = np.argsort(y_vlm)
+        order = self._vlm_order(inputs)
         y_src = y_vlm[order]
         f_src = (cl_vlm * chord_vlm)[order]
         eta = np.linspace(0.0, 1.0, n_nodes)
@@ -235,9 +242,9 @@ class WingLoadDistribution(om.ExplicitComponent):
         )[:, 0]
 
         # Back to the input order: f_src[j] = cl[order[j]] * chord[order[j]]
-        d_cl = np.zeros((n_nodes, n_src))
-        d_chord = np.zeros((n_nodes, n_src))
-        d_yv = np.zeros((n_nodes, n_src))
+        d_cl = np.zeros((n_nodes, y_vlm.size))
+        d_chord = np.zeros((n_nodes, y_vlm.size))
+        d_yv = np.zeros((n_nodes, y_vlm.size))
         d_cl[:, order] = d_q_f * chord_vlm[order]
         d_chord[:, order] = d_q_f * cl_vlm[order]
         d_yv[:, order] = d_q_y
