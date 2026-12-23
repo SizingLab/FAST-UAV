@@ -456,8 +456,11 @@ class XfoilPolar(om.ExternalCodeComp):
         if self.options[OPTION_XFOIL_EXE_PATH]:
             # if a path for Xfoil has been provided, simply use it
             self.options["command"] = [self.options[OPTION_XFOIL_EXE_PATH]]
+        elif shutil.which("xfoil"):
+            # otherwise, use the XFOIL installed on the machine
+            self.options["command"] = [shutil.which("xfoil")]
         else:
-            # otherwise, copy the embedded resource in tmp dir
+            # otherwise, copy the executable placed in the xfoil699 folder in tmp dir
             # noinspection PyTypeChecker
             copy_resource(xfoil699, XFOIL_EXE_NAME, tmp_directory.name)
             self.options["command"] = [pth.join(tmp_directory.name, XFOIL_EXE_NAME)]
