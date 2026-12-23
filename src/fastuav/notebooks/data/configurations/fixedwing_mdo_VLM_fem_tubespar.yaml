@@ -251,6 +251,18 @@ optimization:
 
       - name: data:constraints:structures:wing:buckling_margin  # KS buckling utilisation - 1 (<= 0 feasible)
         upper: 0.0
+
+      - name: optimization:constraints:structures:wing:spar:diameter:root  # the spar fits in the wing at the root
+        lower: 0.0
+
+      - name: optimization:constraints:structures:wing:spar:diameter:tip  # the spar fits in the wing at the tip
+        lower: 0.0
+
+      - name: optimization:constraints:structures:wing:spar:wall:thickness:root  # spar wall thinner than the outer radius at the root
+        lower: 0.0
+
+      - name: optimization:constraints:structures:wing:spar:wall:thickness:tip  # spar wall thinner than the outer radius at the tip
+        lower: 0.0
     
         ## AERODYNAMICS ##
       - name: optimization:constraints:aerodynamics:CD0:consistency # Parasitic Drag consistency

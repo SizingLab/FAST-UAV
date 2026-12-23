@@ -10,6 +10,12 @@ from __future__ import annotations
 
 import openmdao.api as om
 
+from .constraints import (
+    SparRootDiameterConstraint,
+    SparRootWallThicknessConstraint,
+    SparTipDiameterConstraint,
+    SparTipWallThicknessConstraint,
+)
 from .load_distribution import WingLoadDistribution
 from .tube_spar_foam import TubeSparFoamModel
 
@@ -61,6 +67,22 @@ class WingStructureFEM(om.Group):
                 TubeSparFoamModel(
                     n_elements=self.options["n_elements"], ks_rho=self.options["ks_rho"]
                 ),
+                promotes=["*"],
+            )
+            self.add_subsystem(
+                "spar_root_diameter_constraint", SparRootDiameterConstraint(), promotes=["*"]
+            )
+            self.add_subsystem(
+                "spar_tip_diameter_constraint", SparTipDiameterConstraint(), promotes=["*"]
+            )
+            self.add_subsystem(
+                "spar_root_wall_thickness_constraint",
+                SparRootWallThicknessConstraint(),
+                promotes=["*"],
+            )
+            self.add_subsystem(
+                "spar_tip_wall_thickness_constraint",
+                SparTipWallThicknessConstraint(),
                 promotes=["*"],
             )
         else:  # wingbox_shell -- imported lazily so the rest works before Stage B lands
