@@ -5,7 +5,14 @@ Checks of the FEM wing models: loads, buckling width, singular solve, spar const
 import numpy as np
 import openmdao.api as om
 import pytest
+from openmdao.utils.assert_utils import assert_check_partials
 
+from fastuav.models.structures.wing_fem.constraints import (
+    SparRootDiameterConstraint,
+    SparRootWallThicknessConstraint,
+    SparTipDiameterConstraint,
+    SparTipWallThicknessConstraint,
+)
 from fastuav.models.structures.wing_fem.fe_core.assembly import solve_clamped
 from fastuav.models.structures.wing_fem.load_distribution import WingLoadDistribution
 from fastuav.models.structures.wing_fem.wingbox import wingbox_model
@@ -108,3 +115,47 @@ def test_zeros_completing_the_vlm_vectors_are_ignored():
             partials["J_fwd"][:, :30], partials["J_fd"][:, :30], rtol=1e-5, atol=1e-4
         )
         assert not np.any(partials["J_fwd"][:, 30:])
+
+
+@pytest.mark.parametrize(
+    "component, limit, constrained, name",
+    [
+        (
+            SparRootDiameterConstraint,
+            "data:geometry:wing:root:thickness",
+            "data:structures:wing:spar:diameter:outer:root",
+            "diameter:root",
+        ),
+        (
+            SparTipDiameterConstraint,
+            "data:geometry:wing:tip:thickness",
+            "data:structures:wing:spar:diameter:outer:tip",
+            "diameter:tip",
+        ),
+        (
+            SparRootWallThicknessConstraint,
+            "data:structures:wing:spar:diameter:outer:root",
+            "data:structures:wing:spar:wall:thickness:root",
+            "wall:thickness:root",
+        ),
+        (
+            SparTipWallThicknessConstraint,
+            "data:structures:wing:spar:diameter:outer:tip",
+            "data:structures:wing:spar:wall:thickness:tip",
+            "wall:thickness:tip",
+        ),
+    ],
+)
+def test_spar_constraints(component, limit, constrained, name):
+    prob = om.Problem(reports=False)
+    prob.model.add_subsystem("comp", component(), promotes=["*"])
+    prob.setup()
+    output = f"optimization:constraints:structures:wing:spar:{name}"
+    largest = 0.02 if "diameter" in name else 0.01  # the wall is compared with the radius
+    prob[limit] = 0.02
+    for value, sign in ((0.9 * largest, 1.0), (largest, 0.0), (1.1 * largest, -1.0)):
+        prob[constrained] = value
+        prob.run_model()
+        assert np.sign(np.round(prob[output], 12)) == sign
+    data = prob.check_partials(method="fd", form="central", step=1e-7, out_stream=None)
+    assert_check_partials(data, atol=1e-5, rtol=1e-5)
