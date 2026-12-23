@@ -7,6 +7,7 @@ import openmdao.api as om
 import pytest
 
 from fastuav.models.structures.wing_fem.fe_core.assembly import solve_clamped
+from fastuav.models.structures.wing_fem.load_distribution import WingLoadDistribution
 from fastuav.models.structures.wing_fem.wingbox import wingbox_model
 from fastuav.models.structures.wing_fem.wingbox.wingbox_model import WingboxModel
 
@@ -74,3 +75,36 @@ def test_skin_buckling_width_is_the_spar_to_spar_distance(monkeypatch):
     # The box covers half of the chord, which goes from 0.30 m to 0.16 m
     assert max(widths) == pytest.approx(0.15)
     assert min(widths) > 0.08
+
+
+def test_zeros_completing_the_vlm_vectors_are_ignored():
+    y = np.linspace(0.02, 1.25, 30)
+    cl = 0.9 * np.sqrt(1.0 - (y / 1.3) ** 2)
+    prob = om.Problem(reports=False)
+    prob.model.add_subsystem(
+        "comp", WingLoadDistribution(n_elements=20, use_aero_vectors=True), promotes=["*"]
+    )
+    prob.setup()
+    prob["data:geometry:wing:span"] = SPAN
+    prob["optimization:variables:weight:mtow:guess"] = 11.5
+    prob["data:aerodynamics:wing:low_speed:Y_vector"] = np.append(y, np.zeros(20))
+    prob["data:aerodynamics:wing:low_speed:CL_vector"] = np.append(cl, np.zeros(20))
+    prob["data:aerodynamics:wing:low_speed:chord_vector"] = np.append(0.3 - 0.1 * y, np.zeros(20))
+    prob.run_model()
+
+    q = prob["data:loads:wing:q_nodes"]
+    shape = np.interp(np.linspace(0.0, SPAN / 2.0, 21), y, cl * (0.3 - 0.1 * y))
+    np.testing.assert_allclose(q / q[0], shape / shape[0], rtol=1e-12)
+
+    data = prob.check_partials(
+        method="fd", form="central", step=1e-6, step_calc="rel", out_stream=None
+    )
+    # A finite difference would turn the zeros into stations: compare the real ones only.
+    for name in ("Y_vector", "CL_vector", "chord_vector"):
+        partials = data["comp"][
+            "data:loads:wing:q_nodes", f"data:aerodynamics:wing:low_speed:{name}"
+        ]
+        np.testing.assert_allclose(
+            partials["J_fwd"][:, :30], partials["J_fd"][:, :30], rtol=1e-5, atol=1e-4
+        )
+        assert not np.any(partials["J_fwd"][:, 30:])
