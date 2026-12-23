@@ -42,7 +42,7 @@ class ComputeAeroVLM(om.Group):
             "htp_airfoil_file", default=DEFAULT_HTP_AIRFOIL, types=str, allow_none=True
         )
         self.options.declare("input_angle_of_attack", default=DEFAULT_INPUT_AOA, types=float)
-        self.options.declare("use_neuralfoil", default=False, types=bool)
+        self.options.declare("use_neuralfoil", default=True, types=bool)
 
     def setup(self):
         from ...components.compute_reynolds import ComputeUnitReynolds
@@ -58,7 +58,7 @@ class ComputeAeroVLM(om.Group):
             promotes=["*"],
         )
         # Selects the tool for airfoil analysis: uses NeuralFoil if 'use_neuralfoil' is True;
-        # otherwise, uses Xfoil
+        # otherwise, uses Xfoil, which has to be installed on the machine
         airfoil_polar = NeuralfoilPolar if self.options["use_neuralfoil"] else XfoilPolar
         if self.options["low_speed_aero"]:
             self.add_subsystem(

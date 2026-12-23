@@ -104,7 +104,7 @@ class AerodynamicsHighSpeed(om.Group):
         self.options.declare("htp_airfoil", default="naca0012.af", types=str, allow_none=True)
         self.options.declare("vtp_airfoil", default="naca0012.af", types=str, allow_none=True)
         self.options.declare("input_angle_of_attack", default=DEFAULT_INPUT_AOA, types=float)
-        self.options.declare("use_neuralfoil", default=False, types=bool)
+        self.options.declare("use_neuralfoil", default=True, types=bool)
 
     def setup(self):
         self.add_subsystem(
