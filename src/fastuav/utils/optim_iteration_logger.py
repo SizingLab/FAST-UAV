@@ -752,7 +752,8 @@ def best_iteration(
 
     # Extract DV values at the best iteration
     best_dvs = {
-        name: float(np.asarray(v).ravel()[0]) for name, v in best_case.get_design_vars().items()
+        name: float(np.asarray(v).ravel()[0])
+        for name, v in best_case.get_design_vars(scaled=False).items()
     }
     best_constraints = {
         name: float(np.asarray(v).ravel()[0])
@@ -831,7 +832,10 @@ def export_iteration_as_inputs(
         raise IndexError(f"Iteration {iteration} out of range [0, {len(case_ids) - 1}]")
 
     case = cr.get_case(case_ids[iteration])
-    dvs = {name: float(np.asarray(v).ravel()[0]) for name, v in case.get_design_vars().items()}
+    dvs = {
+        name: float(np.asarray(v).ravel()[0])
+        for name, v in case.get_design_vars(scaled=False).items()
+    }
 
     tree = ET.parse(template_inputs_xml)
     root = tree.getroot()
