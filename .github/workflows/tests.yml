@@ -23,7 +23,7 @@ jobs:
       matrix:
         python-version: [ "3.10", "3.12", "3.14" ]
         os: ${{ fromJson(github.event_name == 'push' && '["ubuntu-latest"]' || '["ubuntu-latest","windows-latest","macos-latest"]') }}
-    timeout-minutes: 25
+    timeout-minutes: 45
 
     steps:
       - uses: actions/checkout@v6
