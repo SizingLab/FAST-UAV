@@ -2,10 +2,12 @@
 Post-processing of the recorded optimisations.
 """
 
+import xml.etree.ElementTree as ET
+
 import openmdao.api as om
 import pytest
 
-from fastuav.utils.optim_iteration_logger import best_iteration
+from fastuav.utils.optim_iteration_logger import best_iteration, export_iteration_as_inputs
 from fastuav.utils.sql_to_csv import sql_to_csv
 
 BATTERY = "optimization:variables:propulsion:fixedwing:battery:voltage:k"
@@ -15,7 +17,10 @@ CONSISTENCY = "optimization:constraints:aerodynamics:CD0:consistency"
 
 @pytest.fixture
 def recorded_cases(tmp_path):
-    """Two cases: the first exceeds the upper bound of the constraint, the second is feasible."""
+    """Two cases: the first exceeds the upper bound of the constraint, the second is feasible.
+
+    The driver takes scaled values: the battery variable is 1.0 then 2.0 in the model.
+    """
     problem = om.Problem(reports=False)
     problem.model.add_subsystem(
         "comp",
@@ -23,12 +28,12 @@ def recorded_cases(tmp_path):
         promotes_inputs=[("battery", BATTERY), ("esc", ESC)],
         promotes_outputs=["f", ("g", CONSISTENCY)],
     )
-    problem.model.add_design_var(BATTERY)
+    problem.model.add_design_var(BATTERY, ref=2.0)
     problem.model.add_design_var(ESC)
     problem.model.add_objective("f")
     problem.model.add_constraint(CONSISTENCY, lower=0.0, upper=0.01, ref=0.1)
     problem.driver = om.DOEDriver(
-        om.ListGenerator([[(BATTERY, 1.0), (ESC, 0.0)], [(BATTERY, 2.0), (ESC, 2.0)]])
+        om.ListGenerator([[(BATTERY, 0.5), (ESC, 0.0)], [(BATTERY, 1.0), (ESC, 2.0)]])
     )
     sql_path = tmp_path / "cases.sql"
     problem.driver.add_recorder(om.SqliteRecorder(str(sql_path)))
@@ -54,6 +59,25 @@ def test_best_iteration_reads_the_upper_bounds(recorded_cases, tmp_path):
     assert result["best_iter"] == 1
     assert [case["n_violated"] for case in result["summary"]] == [1, 0]
     assert result["summary"][0]["worst"] == pytest.approx(0.99)
+    assert result["best_dvs"][BATTERY] == pytest.approx(2.0)
+
+
+def test_export_writes_the_unscaled_design_variables(recorded_cases, tmp_path):
+    tags = BATTERY.split(":")
+    template = tmp_path / "template.xml"
+    template.write_text(
+        "<FASTOAD_model>"
+        + "".join(f"<{tag}>" for tag in tags)
+        + "0.0"
+        + "".join(f"</{tag}>" for tag in reversed(tags))
+        + "</FASTOAD_model>"
+    )
+
+    output = export_iteration_as_inputs(
+        recorded_cases, 1, str(template), str(tmp_path / "inputs.xml"), verbose=False
+    )
+
+    assert float(ET.parse(output).getroot().find("/".join(tags)).text) == pytest.approx(2.0)
 
 
 def test_csv_keeps_the_variables_that_end_alike(recorded_cases, tmp_path):
