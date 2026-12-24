@@ -17,10 +17,7 @@ CONSISTENCY = "optimization:constraints:aerodynamics:CD0:consistency"
 
 @pytest.fixture
 def recorded_cases(tmp_path):
-    """Two cases: the first exceeds the upper bound of the constraint, the second is feasible.
-
-    The driver takes scaled values: the battery variable is 1.0 then 2.0 in the model.
-    """
+    """Two cases: the first exceeds the upper bound of the constraint, the second is feasible."""
     problem = om.Problem(reports=False)
     problem.model.add_subsystem(
         "comp",
@@ -32,13 +29,14 @@ def recorded_cases(tmp_path):
     problem.model.add_design_var(ESC)
     problem.model.add_objective("f")
     problem.model.add_constraint(CONSISTENCY, lower=0.0, upper=0.01, ref=0.1)
-    problem.driver = om.DOEDriver(
-        om.ListGenerator([[(BATTERY, 0.5), (ESC, 0.0)], [(BATTERY, 1.0), (ESC, 2.0)]])
-    )
     sql_path = tmp_path / "cases.sql"
     problem.driver.add_recorder(om.SqliteRecorder(str(sql_path)))
     problem.setup()
-    problem.run_driver()
+    # The values are set in the model: OpenMDAO versions do not scale the points of a DOE alike.
+    for case, (battery, esc) in enumerate([(1.0, 0.0), (2.0, 2.0)]):
+        problem.set_val(BATTERY, battery)
+        problem.set_val(ESC, esc)
+        problem.run_driver(case_prefix=str(case))
     problem.cleanup()
     return str(sql_path)
 
