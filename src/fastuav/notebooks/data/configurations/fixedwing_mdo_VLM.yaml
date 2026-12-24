@@ -53,94 +53,115 @@ optimization:
       - name: optimization:variables:weight:mtow:k # over estimation coefficient on the load mass
         lower: 1.0
         upper: 40.0
+        ref: 2
         
       - name: optimization:variables:geometry:wing:loading:k  # under estimation coefficient on the wing loading
         lower: 0.1
         upper: 1.0
+        ref: 1
         
         ## PROPULSION ##
       - name: optimization:variables:propulsion:fixedwing:propeller:ND:k # slow down propeller coef : k_ND: ND / NDmax
         lower: 0.01
         upper: 1.0
+        ref: 0.8
 
       - name: optimization:variables:propulsion:fixedwing:propeller:beta # pitch/diameter ratio of the propeller
         lower: 0.48
         upper: 1.0
+        ref: 0.6
 
       - name: optimization:variables:propulsion:fixedwing:propeller:advance_ratio:climb # climbing advance ratio
         lower: 0.01
         upper: 1.2
+        ref: 0.1
 
       - name: optimization:variables:propulsion:fixedwing:propeller:advance_ratio:cruise # cruise advance ratio
         lower: 0.01
         upper: 1.2
+        ref: 0.2
 
       - name: optimization:variables:propulsion:fixedwing:motor:torque:k # over estimation coefficient on the motor torque
         lower: 1.0
         upper: 20.0
+        ref: 2
         # upper: 30.0
       - name: optimization:variables:propulsion:fixedwing:motor:speed:k # over estimation coefficient on the motor speed
         lower: 0.1
         upper: 10.0
+        ref: 1
 
       - name: optimization:variables:propulsion:fixedwing:battery:energy:k # over estimation coefficient on the battery energy
         lower: 0.1
         upper: 20.0
+        ref: 1
         # lower: 0.7
         # upper: 1.5
         
       - name: optimization:variables:propulsion:fixedwing:battery:voltage:k # over estimation coefficient on the battery voltage
         lower: 1.0
         upper: 10.0
+        ref: 2
         # lower: 0.5
         # upper: 2.0
 
       - name: optimization:variables:propulsion:fixedwing:esc:power:k # over estimation coefficient on the ESC power
         lower: 1.0
         upper: 15.0
+        ref: 2
         
       - name: optimization:variables:propulsion:fixedwing:esc:voltage:k # over estimation coefficient on the ESC voltage
         lower: 1.0
         upper: 15.0
+        ref: 1
     
         ## GEOMETRY ##
       - name: optimization:variables:geometry:wing:AR
         lower: 8.0
         upper: 20.0
+        ref: 9
         
       - name: optimization:variables:geometry:wing:lambda
         lower: 0.1
         upper: 1.0
+        ref: 0.6
         
       - name: optimization:variables:geometry:wing:MAC:LE:x:k  # under estimation coefficient on wing's MAC leading edge location
         lower: 0.01
         upper: 1.0
+        ref: 1
         
       - name: optimization:variables:geometry:tail:horizontal:AR
         lower: 3.0
         upper: 6.0
+        ref: 6
         
       - name: optimization:variables:geometry:tail:vertical:AR
         lower: 0.9
         upper: 4.0
+        ref: 4
         
       - name: optimization:variables:geometry:tail:horizontal:arm:k  # under estimation coefficient on tail moment arm
         lower: 0.15
         upper: 1.0
+        ref: 0.6
         
         ## STRUCTURES ##  
       - name: optimization:variables:structures:wing:spar:depth:k  # optimization:variables:structures:wing:spar:diameter:k
         lower: 0.01
         upper: 0.99
+        ref: 0.09
 
         ## AERODYNAMICS ##
       - name: optimization:variables:aerodynamics:CD0:guess
         lower: 0.01
         upper: 1.0
+        ref: 0.06
 
       - name: optimization:variables:aerodynamics:CDi:K:guess
         lower: 0.01
         upper: 0.13
+        ref: 0.05
         
     constraints:
     
@@ -235,4 +256,4 @@ optimization:
         
       # ENDURANCE MAXIMIZATION
       - name: data:performance:endurance:cruise
-        scaler: -1e-4  # the use of a scaler is highly recommended due to numerical precision affecting the final convergence.
+        scaler: -1e-2  # the use of a scaler is highly recommended due to numerical precision affecting the final convergence.
