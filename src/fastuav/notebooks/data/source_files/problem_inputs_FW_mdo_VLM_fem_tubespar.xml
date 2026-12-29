@@ -131,7 +131,7 @@
     <sizing>
       <dISA units="degK" is_input="True">0.0<!--ISA deviation in temperature--></dISA>
       <load_factor>
-        <ultimate is_input="True">3.0<!--Ultimate load factor for sizing the structures--></ultimate>
+        <ultimate is_input="True">5.7<!--Ultimate load factor for sizing the structures--></ultimate>
       </load_factor>
       <payload>
         <mass units="kg" is_input="True">3.0<!--Design payload mass--></mass>
