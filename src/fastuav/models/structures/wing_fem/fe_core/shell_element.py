@@ -11,8 +11,9 @@ local z = element normal), where the membrane and bending responses uncouple:
 * **Bending + shear** -- Q4 Mindlin-Reissner plate with **selective reduced
   integration** (2x2 Gauss on bending, 1-point on transverse shear) to avoid
   shear locking for thin panels (DOFs w, theta_x, theta_y).
-* **Drilling** -- a small fictitious rotational stiffness on the local theta_z
-  DOF stabilises the assembled system when shells meet at an angle.
+* **Drilling** -- a penalty ties the local theta_z to the in-plane rotation
+  ``(dv/dx - du/dy) / 2`` of the membrane: it stabilises the assembled system
+  without resisting a rigid rotation.
 
 This selective-reduced-integration element is a standard, robust, locking-free
 flat shell; it is used here in place of the MITC4 assumed-strain element named
@@ -169,6 +170,28 @@ def _plate_stiffness(xy, E, nu, t, kappa=5.0 / 6.0):
     return K
 
 
+def _drilling_stiffness(xy, E, nu, t, stabilisation=1.0e-3):
+    """
+    (n, 24, 24) penalty ``G t (theta_z - (dv/dx - du/dy) / 2)**2`` (all the local DOFs).
+
+    One point is enough and does not lock. A small share on 2x2 points removes the
+    two linear theta_z modes that the centroid does not see.
+    """
+    G = E / (2.0 * (1.0 + nu))
+    points = [(0.0, 0.0, 4.0)] + [(xi, eta, stabilisation) for xi in _GAUSS2 for eta in _GAUSS2]
+    dtype = np.result_type(xy, E, nu, t, float)
+    K = np.zeros((len(xy), 24, 24), dtype=dtype)
+    for xi, eta, weight in points:
+        N, dxi, deta = _shape_q4(xi, eta)
+        dNx, dNy, detJ = _jacobian(xy, dxi, deta)
+        B = np.zeros((len(xy), 1, 24), dtype=dtype)
+        B[:, 0, 0::6] = 0.5 * dNy
+        B[:, 0, 1::6] = -0.5 * dNx
+        B[:, 0, 5::6] = N
+        K += (weight * G * t * detJ)[:, None, None] * (np.swapaxes(B, 1, 2) @ B)
+    return K
+
+
 def _transformation(R):
     """(n, 24, 24) global-to-local transformations, block-diagonal in ``R``."""
     T = np.zeros((len(R), 24, 24), dtype=R.dtype)
@@ -177,7 +200,7 @@ def _transformation(R):
     return T
 
 
-def shell_stiffness(coords, E, nu, t, drilling_rel=1.0e-3):
+def shell_stiffness(coords, E, nu, t):
     """
     **Global** stiffness of flat shell quads and their transformations.
 
@@ -189,8 +212,6 @@ def shell_stiffness(coords, E, nu, t, drilling_rel=1.0e-3):
     coords : (n, 4, 3) global node coordinates.
     E, nu : Young's modulus [Pa], Poisson ratio [-].
     t : (n,) thicknesses [m].
-    drilling_rel : drilling stiffness as a fraction of the mean bending
-        diagonal (stabilisation only; keep small).
 
     Returns
     -------
@@ -202,17 +223,12 @@ def shell_stiffness(coords, E, nu, t, drilling_rel=1.0e-3):
     Km = _membrane_stiffness(xy, E, nu, t)
     Kp = _plate_stiffness(xy, E, nu, t)
 
-    K_loc = np.zeros((len(xy), 24, 24), dtype=np.result_type(Km, Kp))
+    K_loc = _drilling_stiffness(xy, E, nu, t)
     # Scatter membrane (u,v -> local indices 0,1 of each node block).
     m_idx = np.array([0, 1, 6, 7, 12, 13, 18, 19])
     p_idx = np.array([2, 3, 4, 8, 9, 10, 14, 15, 16, 20, 21, 22])
     K_loc[:, m_idx[:, None], m_idx] += Km
     K_loc[:, p_idx[:, None], p_idx] += Kp
-
-    # Drilling stabilisation on local theta_z (indices 5, 11, 17, 23).
-    drill = drilling_rel * (np.trace(Kp, axis1=1, axis2=2) / 12.0)
-    for d in (5, 11, 17, 23):
-        K_loc[:, d, d] += drill
 
     # Transform local -> global. T maps global DOFs to local (loc = T @ glob),
     # so K_glob = T^T K_loc T with T block-diagonal in R.

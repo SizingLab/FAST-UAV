@@ -14,6 +14,7 @@ from fastuav.models.structures.wing_fem.constraints import (
     SparTipWallThicknessConstraint,
 )
 from fastuav.models.structures.wing_fem.fe_core.assembly import solve_clamped
+from fastuav.models.structures.wing_fem.fe_core.shell_element import shell_stiffness
 from fastuav.models.structures.wing_fem.load_distribution import WingLoadDistribution
 from fastuav.models.structures.wing_fem.wingbox import wingbox_model
 from fastuav.models.structures.wing_fem.wingbox.wingbox_model import WingboxModel
@@ -32,6 +33,24 @@ def _wingbox(n_span, n_chord, q_nodes):
     prob["data:geometry:wing:tip:thickness"] = 0.019
     prob["data:loads:wing:q_nodes"] = q_nodes
     return prob
+
+
+def test_rigid_rotation_of_a_shell_costs_no_energy():
+    coords = np.array([[0.0, 0.0, 0.0], [0.13, 0.0, 0.01], [0.13, 0.03, 0.012], [0.0, 0.03, 0.002]])
+    K = shell_stiffness(coords[None], 70e9, 0.3, np.array([5e-4]))[0][0]
+    for axis in np.eye(3):
+        u = np.concatenate([np.append(np.cross(axis, node), axis) for node in coords])
+        np.testing.assert_allclose(K @ u, 0.0, atol=1e-9 * np.abs(K).max())
+
+
+def test_thicker_ribs_do_not_hold_the_skin_buckling():
+    margins = []
+    for thickness in (3e-4, 4e-3):
+        prob = _wingbox(10, 6, np.linspace(200.0, 0.0, 11))
+        prob["data:structures:wing:ribs:thickness"] = thickness
+        prob.run_model()
+        margins.append(prob["data:constraints:structures:wing:buckling_margin"][0] + 1.0)
+    assert margins[1] == pytest.approx(margins[0], rel=0.03)
 
 
 def test_singular_stiffness_is_not_solved():
