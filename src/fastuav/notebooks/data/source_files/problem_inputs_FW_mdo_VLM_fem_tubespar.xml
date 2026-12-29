@@ -55,6 +55,9 @@
           </mass>
         </fuselage>
         <wing>
+          <skin>
+            <density units="kg/m**2" is_input="True">0.2<!--Wing skin density, outside the box--></density>
+          </skin>
           <spar>
             <density units="kg/m**3" is_input="True">1600.0<!--Spars material density--></density>
           </spar>
