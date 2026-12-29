@@ -4,8 +4,8 @@ A finite-element alternative to the analytic wing sizing in
 `fastuav.models.structures.wing`. The registered group
 `fastuav.structures_fem.fixedwing` reuses the analytic tail and fuselage models
 unchanged and swaps **only the wing** for an FE model that sizes it for **minimum
-structural mass** under a **bending-stress** constraint, driven by the top-level
-MDO.
+structural mass** under **bending-stress** and **buckling** constraints, driven by
+the top-level MDO.
 
 Seeded from the standalone `fast_uav_fem` tube-spar prototype, re-namespaced to
 FAST-UAV conventions and extended with the missing shell wingbox and
@@ -32,7 +32,10 @@ stresses feed the KS constraint.
 > **selective reduced integration** (2×2 bending, 1-point shear) rather than the
 > MITC4 named in the original plan: it is materially simpler to implement
 > correctly and validate, locking-free for thin panels, and adequate for the
-> bending-stress objective.
+> bending-stress objective. The membrane shear strain is taken at the centroid, so
+> that the spar webs bend in their plane without locking, and the rotation about
+> the normal (drilling) is tied to the in-plane rotation of the membrane, so that
+> a rigid rotation costs no energy.
 
 ## Options (`fastuav.structures_fem.fixedwing`)
 
@@ -66,13 +69,15 @@ tip:chord,root:thickness,tip:thickness}`, `mission:sizing:load_factor:ultimate`,
 **Design variables (top-level MDO):**
 - `wingbox_shell`: `data:structures:wing:skin:thickness:{root,tip}`,
   `data:structures:wing:spar:cap_area:{root,tip}`,
+  `data:structures:wing:spar:web_thickness:{root,tip}`,
   `data:structures:wing:ribs:thickness`.
 - `tube_spar_foam`: `data:structures:wing:spar:diameter:outer:{root,tip}`,
   `data:structures:wing:spar:wall:thickness:{root,tip}`,
   `data:structures:wing:skin:face:thickness`.
 
-**Constraint:** `data:constraints:structures:wing:failure_margin <= 0`
-(KS stress utilisation − 1). **Objective:** `data:weight:airframe:wing:mass`
+**Constraints:** `data:constraints:structures:wing:failure_margin <= 0`
+(KS stress utilisation − 1) and `data:constraints:structures:wing:buckling_margin <= 0`
+(KS buckling utilisation − 1). **Objective:** `data:weight:airframe:wing:mass`
 (minimised directly, or indirectly via MTOW/endurance).
 
 **Diagnostic outputs:** `data:weight:airframe:wing:{mass,spar:mass,skin:mass,
@@ -88,8 +93,8 @@ structures:
     n_chord: 6
 ```
 
-See `notebooks/data/configurations/fixedwing_mdo_VLM_fem.yaml` for a full MDO
-example (structural design variables / failure-margin constraint already wired).
+See `notebooks/data/configurations/fixedwing_mdo_VLM_fem_{tubespar,wingbox}.yaml` for
+full MDO examples (structural design variables and constraints already wired).
 Running the full MDO requires the source XML to include the new material inputs
 above.
 
@@ -101,18 +106,22 @@ Validated against analytical/closed-form references (pure-NumPy cores):
 - `BeamElement3D`: `PL³/3EI` and torsion `TL/GJ` exact; transform orthonormal.
 - Shell: 6 rigid-body modes; cantilever bending vs `PL³/3EI` to 0.1%; membrane
   tension to 1% with exact centroid stress.
-- **Wingbox vs equivalent-EI beam: tip deflection within 1%** (prismatic box).
+- **Wingbox vs equivalent-EI beam: tip deflection within 6%** (tapered 5 m wing,
+  10 bays).
 - Load model: half-span lift integral equals `n_ult·MTOW·g/2` exactly.
 - FAST-OAD registry discovery + config build/run confirmed for both models.
 
 ## Known limitations / scope
 
-- **Bending stress only** (KS); **no buckling** — thin skins/foam faces may be
-  buckling-critical, so sized masses are non-conservative until buckling is
-  added.
+- **The wing mass is not complete.** Both models only weigh the box, i.e. half of the
+  chord: the leading and trailing edges are left out, whereas the analytic model
+  counts the skin of the whole planform. Do not compare their masses directly.
 - `wingbox_shell` places a rib at **every** spanwise station, so the rib count
-  equals `n_span + 1`; choose `n_span` to match the intended number of ribs.
-- Linear small-deflection static analysis; FD partials (gradients are FD in the
-  optimiser).
+  equals `n_span + 1`. It is a sizing choice, not only a mesh one: the caps buckle
+  as isolated columns between two ribs, and more ribs give a lighter wing.
+- Buckling uses closed-form allowables on unstiffened panels, not an eigenvalue
+  analysis.
+- The lift is spread evenly over the section: no torsion.
+- Linear small-deflection static analysis.
 - Shells are SRI-Q4 (see note above); single-element spurious shear modes are
   benign in constrained meshes (confirmed by the cantilever/wingbox checks).
