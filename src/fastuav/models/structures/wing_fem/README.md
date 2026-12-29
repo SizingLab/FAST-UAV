@@ -42,7 +42,9 @@ is what asks for blades high enough to hold the skin.
 > bending-stress objective. The membrane shear strain is taken at the centroid, so
 > that the spar webs bend in their plane without locking, and the rotation about
 > the normal (drilling) is tied to the in-plane rotation of the membrane, so that
-> a rigid rotation costs no energy.
+> a rigid rotation costs no energy. The transverse shear of the plates includes the
+> residual bending flexibility (MacNeal, 1978): with one element between two ribs, the
+> skins would otherwise take up to half of the shear from the spar webs.
 
 ## Options (`fastuav.structures_fem.fixedwing`)
 

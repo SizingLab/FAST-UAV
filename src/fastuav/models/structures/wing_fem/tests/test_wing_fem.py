@@ -55,6 +55,18 @@ def test_rigid_rotation_of_a_shell_costs_no_energy():
         np.testing.assert_allclose(K @ u, 0.0, atol=1e-9 * np.abs(K).max())
 
 
+def test_thin_panel_of_one_element_bends_in_s_shape():
+    # Strip clamped at both ends, one end moved across: 12 D b / L**3
+    length, width, t = 0.2, 0.02, 5e-4
+    coords = np.array(
+        [[0.0, 0.0, 0.0], [length, 0.0, 0.0], [length, width, 0.0], [0.0, width, 0.0]]
+    )
+    K = shell_stiffness(coords[None], 70e9, 0.3, np.array([t]))[0][0]
+    w = [6 + 2, 12 + 2]  # nodes of the end that moves
+    bending = 70e9 * t**3 / (12.0 * (1.0 - 0.3**2))
+    assert K[np.ix_(w, w)].sum() == pytest.approx(12.0 * bending * width / length**3, rel=1e-3)
+
+
 @pytest.mark.parametrize("n_stiffeners", [0, 2])
 def test_slender_wingbox_bends_as_a_beam(n_stiffeners):
     n_span, semi_span = 10, 2.5
