@@ -133,6 +133,24 @@ Validated against analytical/closed-form references (pure-NumPy cores):
 - Load model: half-span lift integral equals `n_ult·MTOW·g/2` exactly.
 - FAST-OAD registry discovery + config build/run confirmed for both models.
 
+## Load case
+
+One symmetric pull-up at `mission:sizing:load_factor:ultimate`, for the strength and for the
+buckling. It is an **ultimate** factor, 1.5 times the limit one: STANAG 4703 (light UAS, up
+to 150 kg) asks for limit manoeuvres of 3.8 and -1.5, i.e. 5.7 here, and 14 CFR 23.337 (2011)
+for the same 3.8 up to about 1870 kg. The two FEM examples use 5.7. The example of the
+analytic model keeps 3.0: do not compare its wing mass with theirs.
+
+- The factor depends on the mission: a lift of 3.8 times the weight takes 1.95 times the
+  stall speed, so that a slower or gentler aircraft may justify less.
+- Negative manoeuvres are covered: both models have the same upper and lower skins.
+- Gusts are not computed. The limit factor to compare with 3.8 is the smaller of the gust
+  formula (14 CFR 23.341) and of the stall limit `(V / V_stall)²`, a cap that these texts
+  do not state for the gusts. Beyond about 1.7 times the stall speed, check it and raise
+  the input if needed.
+- Not covered: torsion (the lift is spread evenly over the section) and divergence, inertia
+  relief of the wing mass (conservative), landing, launch, handling, masses on the wing.
+
 ## Known limitations / scope
 
 - The leading and trailing edges, half of the chord, carry no load and only weigh their
@@ -146,7 +164,6 @@ Validated against analytical/closed-form references (pure-NumPy cores):
   7 mm high and 0.7 mm thick, where a sandwich skin would be more usual.
 - Buckling uses closed-form allowables, not an eigenvalue analysis, on isotropic skins and
   without knockdown for the stiffened panels (`panel_knockdown` = 1).
-- The lift is spread evenly over the section: no torsion.
 - Linear small-deflection static analysis.
 - Shells are SRI-Q4 (see note above); single-element spurious shear modes are
   benign in constrained meshes (confirmed by the cantilever/wingbox checks).
