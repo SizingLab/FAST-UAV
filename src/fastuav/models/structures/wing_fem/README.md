@@ -28,6 +28,13 @@ corners are spanwise beam booms (`fe_core/beam_element.py::BeamElement3D`) — t
 spanwise lift (`fe_core/assembly.py`, `wingbox/`). Skin von-Mises and cap axial
 stresses feed the KS constraint.
 
+With `n_stiffeners` > 0, blade stiffeners run along the span under both skins, evenly
+spaced between the spars. They are beams of the skin material, offset inside the box,
+ten times higher than thick, and their mass is counted. Three buckling checks then
+apply to the compressed skin: the skin between two blades, the blade alone, and the
+whole panel between two ribs (`buckling.py::stiffened_panel_buckling_stress`), which
+is what asks for blades high enough to hold the skin.
+
 > **Shell formulation note.** The shells use a Q4 Mindlin–Reissner element with
 > **selective reduced integration** (2×2 bending, 1-point shear) rather than the
 > MITC4 named in the original plan: it is materially simpler to implement
@@ -45,6 +52,7 @@ stresses feed the KS constraint.
 | `n_elements` | 20 | beam elements (tube_spar_foam) |
 | `n_span` | 10 | spanwise stations / **ribs** (wingbox_shell) |
 | `n_chord` | 6 | chordwise shell panels (wingbox_shell) |
+| `n_stiffeners` | 0 | blade stiffeners under each skin (wingbox_shell); `n_stiffeners + 1` has to divide `n_chord` |
 | `ks_rho` | 100 | KS aggregation sharpness |
 | `use_aero_vectors` | False | drive lift shape from VLM `low_speed:{Y,CL,chord}_vector`; else elliptical from geometry |
 
@@ -70,7 +78,8 @@ tip:chord,root:thickness,tip:thickness}`, `mission:sizing:load_factor:ultimate`,
 - `wingbox_shell`: `data:structures:wing:skin:thickness:{root,tip}`,
   `data:structures:wing:spar:cap_area:{root,tip}`,
   `data:structures:wing:spar:web_thickness:{root,tip}`,
-  `data:structures:wing:ribs:thickness`.
+  `data:structures:wing:ribs:thickness`, and with stiffeners
+  `data:structures:wing:stiffeners:height:{root,tip}`.
 - `tube_spar_foam`: `data:structures:wing:spar:diameter:outer:{root,tip}`,
   `data:structures:wing:spar:wall:thickness:{root,tip}`,
   `data:structures:wing:skin:face:thickness`.
@@ -81,7 +90,7 @@ tip:chord,root:thickness,tip:thickness}`, `mission:sizing:load_factor:ultimate`,
 (minimised directly, or indirectly via MTOW/endurance).
 
 **Diagnostic outputs:** `data:weight:airframe:wing:{mass,spar:mass,skin:mass,
-ribs:mass}`, `data:loads:wing:{sigma_max,w_tip}`.
+stiffeners:mass,ribs:mass,foam:mass}`, `data:loads:wing:{sigma_max,w_tip}`.
 
 ## Selecting it in a config
 
@@ -91,6 +100,7 @@ structures:
     wing_model: "wingbox_shell"   # or "tube_spar_foam"
     n_span: 10
     n_chord: 6
+    n_stiffeners: 2
 ```
 
 See `notebooks/data/configurations/fixedwing_mdo_VLM_fem_{tubespar,wingbox}.yaml` for
@@ -107,7 +117,9 @@ Validated against analytical/closed-form references (pure-NumPy cores):
 - Shell: 6 rigid-body modes; cantilever bending vs `PL³/3EI` to 0.1%; membrane
   tension to 1% with exact centroid stress.
 - **Wingbox vs equivalent-EI beam: tip deflection within 6%** (tapered 5 m wing,
-  10 bays).
+  10 bays), with and without stiffeners.
+- Stiffened panel: critical stress within 4% above a finite-strip analysis with discrete
+  blades, and up to 18% below it, for 1 to 5 blades on 15 kg and 300 kg wings.
 - Load model: half-span lift integral equals `n_ult·MTOW·g/2` exactly.
 - FAST-OAD registry discovery + config build/run confirmed for both models.
 
@@ -118,9 +130,13 @@ Validated against analytical/closed-form references (pure-NumPy cores):
   counts the skin of the whole planform. Do not compare their masses directly.
 - `wingbox_shell` places a rib at **every** spanwise station, so the rib count
   equals `n_span + 1`. It is a sizing choice, not only a mesh one: the caps buckle
-  as isolated columns between two ribs, and more ribs give a lighter wing.
-- Buckling uses closed-form allowables on unstiffened panels, not an eigenvalue
-  analysis.
+  as isolated columns between two ribs, the stiffened panels buckle between them, and
+  more ribs give a lighter wing. The ribs are assumed rigid enough to hold the skin.
+  Do not compare numbers of stiffeners at a single `n_span`.
+- The stiffeners are an idealisation for small wings: at 15 kg the blades come out about
+  7 mm high and 0.7 mm thick, where a sandwich skin would be more usual.
+- Buckling uses closed-form allowables, not an eigenvalue analysis, on isotropic skins and
+  without knockdown for the stiffened panels (`panel_knockdown` = 1).
 - The lift is spread evenly over the section: no torsion.
 - Linear small-deflection static analysis.
 - Shells are SRI-Q4 (see note above); single-element spurious shear modes are

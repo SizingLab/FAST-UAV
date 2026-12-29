@@ -58,6 +58,7 @@ class StructuresFEM(om.Group):
     wing_model : "tube_spar_foam" (default) or "wingbox_shell".
     n_elements : beam elements for the tube_spar_foam model.
     n_span, n_chord : shell mesh refinement for the wingbox_shell model.
+    n_stiffeners : blade stiffeners under each skin for the wingbox_shell model.
     ks_rho : KS aggregation sharpness for the stress constraint.
     use_aero_vectors : drive the lift shape from VLM spanwise vectors (else
         an elliptical stand-in built from geometry).
@@ -70,6 +71,7 @@ class StructuresFEM(om.Group):
         self.options.declare("n_elements", types=int, default=20)
         self.options.declare("n_span", types=int, default=10)
         self.options.declare("n_chord", types=int, default=6)
+        self.options.declare("n_stiffeners", types=int, default=0)
         self.options.declare("ks_rho", types=float, default=100.0)
         self.options.declare("use_aero_vectors", types=bool, default=False)
 
@@ -81,6 +83,7 @@ class StructuresFEM(om.Group):
                 n_elements=self.options["n_elements"],
                 n_span=self.options["n_span"],
                 n_chord=self.options["n_chord"],
+                n_stiffeners=self.options["n_stiffeners"],
                 ks_rho=self.options["ks_rho"],
                 use_aero_vectors=self.options["use_aero_vectors"],
             ),

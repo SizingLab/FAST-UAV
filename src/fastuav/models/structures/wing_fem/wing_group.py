@@ -42,6 +42,12 @@ class WingStructureFEM(om.Group):
             default=6,
             desc="Chordwise shell panels for the wingbox_shell model.",
         )
+        self.options.declare(
+            "n_stiffeners",
+            types=int,
+            default=0,
+            desc="Blade stiffeners under each skin for the wingbox_shell model.",
+        )
         self.options.declare("ks_rho", types=float, default=100.0)
         self.options.declare("use_aero_vectors", types=bool, default=False)
 
@@ -93,6 +99,7 @@ class WingStructureFEM(om.Group):
                 WingboxModel(
                     n_span=self.options["n_span"],
                     n_chord=self.options["n_chord"],
+                    n_stiffeners=self.options["n_stiffeners"],
                     ks_rho=self.options["ks_rho"],
                 ),
                 promotes=["*"],

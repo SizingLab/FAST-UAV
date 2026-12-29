@@ -2,12 +2,13 @@
 ``wingbox_shell`` wing model: a true shell + beam finite-element wingbox.
 
 Upper/lower skins and chordwise ribs are SRI-Q4 shell elements; the four box
-corners are spanwise beam "booms" (the spars-as-beams idealisation). The box is
-clamped at the root and loaded by the spanwise lift (applied vertically at the
-section nodes). Skin von-Mises and cap axial stresses are normalised by their
-allowables and KS-aggregated into a single failure margin (``<= 0`` feasible).
-The objective is the total wing structural mass (skins + ribs + caps, both
-half-wings).
+corners are spanwise beam "booms" (the spars-as-beams idealisation), and so are the
+blade stiffeners of the skins, if any. The box is clamped at the root and loaded by
+the spanwise lift (applied vertically at the section nodes). Skin von-Mises and cap
+axial stresses are normalised by their allowables and KS-aggregated into a single
+failure margin (``<= 0`` feasible); the blades, of the material of the skin and closer
+to the neutral axis, are less stressed than it. The objective is the mass of the box
+(skins + stiffeners + ribs + spars, both half-wings).
 """
 
 from __future__ import annotations
@@ -16,7 +17,11 @@ import numpy as np
 import openmdao.api as om
 
 from .mesh import build_wingbox_mesh
-from ..buckling import column_buckling_stress, plate_buckling_stress
+from ..buckling import (
+    column_buckling_stress,
+    plate_buckling_stress,
+    stiffened_panel_buckling_stress,
+)
 from ..fe_core.assembly import assemble, node_dofs, solve_clamped
 from ..fe_core.beam_element import BeamElement3D
 from ..fe_core.complex_step import cs_abs, cs_max, cs_norm
@@ -62,11 +67,17 @@ def solve_wingbox(
     kc_skin=4.0,
     cap_fixity=1.0,
     ks_web=5.35,
+    n_stiffeners=0,
+    h_st_root=0.0,
+    h_st_tip=0.0,
+    stiffener_slenderness=10.0,
+    panel_knockdown=1.0,
 ):
     """Assemble, solve, and recover stresses/mass for the wingbox. Pure NumPy."""
     nodes = mesh["nodes"]
     n_nodes = len(nodes)
     G_cap = E_cap / (2.0 * (1.0 + nu_cap))
+    G_skin = E_skin / (2.0 * (1.0 + nu))
 
     elements = []  # (node_ids, K_global)
     # --- skin shells ---
@@ -96,6 +107,23 @@ def solve_wingbox(
         elements.append((e, T.T @ Kl @ T))
         cap_records.append((e, A, L, T))
 
+    # --- stiffener beams ---
+    stiffener_mass = 0.0
+    for e, eta, surf in mesh["stiffener_beams"]:
+        h_st = _taper(h_st_root, h_st_tip, eta)
+        t_st = h_st / stiffener_slenderness
+        A = h_st * t_st
+        I_sec = A * h_st**2 / 12.0
+        J = h_st * t_st**3 / 3.0
+        L = cs_norm(nodes[e[1]] - nodes[e[0]])
+        # The blades run inside the box, their centroid is offset from the mid-plane of the skin
+        offset = 0.5 * (_taper(t_skin_root, t_skin_tip, eta) + h_st)
+        Kl = BeamElement3D.stiffness_matrix(L, E_skin, G_skin, A, I_sec, I_sec, J)
+        T = BeamElement3D.transformation_matrix(nodes[e[0]], nodes[e[1]])
+        T = T @ BeamElement3D.offset_matrix(-offset if surf == 0 else offset)
+        elements.append((e, T.T @ Kl @ T))
+        stiffener_mass += A * L * rho_skin
+
     K = assemble(n_nodes, elements)
 
     # --- vertical lift applied at each station's nodes ---
@@ -121,19 +149,34 @@ def solve_wingbox(
     skin_mass = 0.0
     u_elem = np.array([u[node_dofs(q)] for q in skin_quads])
     stresses = zip(*membrane_stress(nodes[skin_quads], E_skin, nu, t_skin, u_elem))
-    for q, edge, t, (sigma_m, vm_t, vm_b) in zip(skin_quads, mesh["skin_edges"], t_skin, stresses):
+    etas = [eta for _, eta in mesh["skin_quads"]]
+    rib_pitch = mesh["y_stations"][1] - mesh["y_stations"][0]
+    for q, edge, t, eta, (sigma_m, vm_t, vm_b) in zip(
+        skin_quads, mesh["skin_edges"], t_skin, etas, stresses
+    ):
         coords = nodes[q]
         u_skin.append(cs_max([vm_t, vm_b]) / sig_skin)
         skin_mass += _quad_area(coords) * t * rho_skin
         # Local x runs root->tip (edge 0->1), so sigma_m[0] is the spanwise
         # membrane stress; only compressed panels (sx < 0) can buckle. The skin is
-        # only supported by the spars, so the buckling width is the spar-to-spar
-        # distance, not the chordwise size of the element.
+        # only supported by the spars and the stiffeners, so the buckling width is the
+        # distance between them, not the chordwise size of the element.
         sx = sigma_m[0]
         if np.real(sx) < 0.0:
             b = cs_norm(nodes[edge[1]] - nodes[edge[0]])
-            sig_cr = plate_buckling_stress(E_skin, t, b, nu=nu, kc=kc_skin)
+            sig_cr = plate_buckling_stress(E_skin, t, b / (n_stiffeners + 1), nu=nu, kc=kc_skin)
             u_skin_buck.append(-sx / sig_cr)
+            if n_stiffeners > 0:
+                h_st = _taper(h_st_root, h_st_tip, eta)
+                t_st = h_st / stiffener_slenderness
+                # The blade alone, held along the skin and free on the other edge
+                sig_cr = plate_buckling_stress(E_skin, t_st, h_st, nu=nu, kc=0.43)
+                u_skin_buck.append(-sx / sig_cr)
+                # The skin and its blades together, between two ribs
+                sig_cr = stiffened_panel_buckling_stress(
+                    E_skin, t, rib_pitch, b, n_stiffeners, h_st, t_st, nu=nu, coeff=panel_knockdown
+                )
+                u_skin_buck.append(-sx / sig_cr)
 
     # --- cap axial stress + column buckling ---
     u_cap = []
@@ -187,6 +230,7 @@ def solve_wingbox(
 
     return {
         "skin_mass": skin_mass,
+        "stiffener_mass": stiffener_mass,
         "rib_mass": rib_mass,
         "cap_mass": cap_mass,
         "web_mass": web_mass,
@@ -248,9 +292,34 @@ class WingboxModel(om.ExplicitComponent):
             "panels (~5.35 for a long simply-supported "
             "plate in shear).",
         )
+        self.options.declare(
+            "n_stiffeners",
+            types=int,
+            default=0,
+            lower=0,
+            desc="Number of blade stiffeners under each skin: n_stiffeners + 1 has to divide n_chord.",
+        )
+        self.options.declare(
+            "stiffener_slenderness",
+            types=float,
+            default=10.0,
+            desc="Height-to-thickness ratio of the blade stiffeners.",
+        )
+        self.options.declare(
+            "panel_knockdown",
+            types=float,
+            default=1.0,
+            desc="Knockdown on the buckling of a stiffened skin panel between two ribs.",
+        )
 
     def setup(self):
         n_stations = self.options["n_span"] + 1
+        n_stiffeners = self.options["n_stiffeners"]
+        if self.options["n_chord"] % (n_stiffeners + 1) != 0:
+            raise ValueError(
+                f"The stiffeners have to run along mesh lines: n_stiffeners + 1 = "
+                f"{n_stiffeners + 1} does not divide n_chord = {self.options['n_chord']}."
+            )
 
         # Geometry
         self.add_input("data:geometry:wing:span", val=np.nan, units="m")
@@ -277,6 +346,10 @@ class WingboxModel(om.ExplicitComponent):
         self.add_input("data:structures:wing:spar:web_thickness:tip", val=0.0004, units="m")
         self.add_input("data:structures:wing:ribs:thickness", val=0.0006, units="m")
 
+        if n_stiffeners > 0:
+            self.add_input("data:structures:wing:stiffeners:height:root", val=0.008, units="m")
+            self.add_input("data:structures:wing:stiffeners:height:tip", val=0.004, units="m")
+
         # Load (from WingLoadDistribution with n_elements = n_span)
         self.add_input(
             "data:loads:wing:q_nodes", val=np.zeros(n_stations), shape=n_stations, units="N/m"
@@ -286,6 +359,8 @@ class WingboxModel(om.ExplicitComponent):
         self.add_output("data:weight:airframe:wing:mass", units="kg", lower=0.0)
         self.add_output("data:weight:airframe:wing:spar:mass", units="kg", lower=0.0)
         self.add_output("data:weight:airframe:wing:skin:mass", units="kg", lower=0.0)
+        if n_stiffeners > 0:
+            self.add_output("data:weight:airframe:wing:stiffeners:mass", units="kg", lower=0.0)
         self.add_output("data:weight:airframe:wing:ribs:mass", units="kg", lower=0.0)
         self.add_output("data:constraints:structures:wing:failure_margin", units=None)
         self.add_output("data:constraints:structures:wing:buckling_margin", units=None)
@@ -312,7 +387,17 @@ class WingboxModel(om.ExplicitComponent):
             rs_ratio=opt["rs_ratio"],
             n_span=opt["n_span"],
             n_chord=opt["n_chord"],
+            n_stiffeners=opt["n_stiffeners"],
         )
+        stiffeners = {}
+        if opt["n_stiffeners"] > 0:
+            stiffeners = {
+                "n_stiffeners": opt["n_stiffeners"],
+                "h_st_root": inputs["data:structures:wing:stiffeners:height:root"][0],
+                "h_st_tip": inputs["data:structures:wing:stiffeners:height:tip"][0],
+                "stiffener_slenderness": opt["stiffener_slenderness"],
+                "panel_knockdown": opt["panel_knockdown"],
+            }
 
         res = solve_wingbox(
             mesh,
@@ -341,13 +426,15 @@ class WingboxModel(om.ExplicitComponent):
             kc_skin=opt["kc_skin"],
             cap_fixity=opt["cap_fixity"],
             ks_web=opt["ks_web"],
+            **stiffeners,
         )
 
         skin_m = 2.0 * res["skin_mass"]
+        stiffener_m = 2.0 * res["stiffener_mass"]
         rib_m = 2.0 * res["rib_mass"]
         # Spar mass = caps (flanges) + webs (shear panels), both half-wings.
         spar_m = 2.0 * (res["cap_mass"] + res["web_mass"])
-        wing_m = skin_m + rib_m + spar_m
+        box_m = skin_m + stiffener_m + rib_m + spar_m
         fail_margin = res["failure_margin"]
         buck_margin = res["buckling_margin"]
         sigma_max = res["sigma_max"]
@@ -359,18 +446,21 @@ class WingboxModel(om.ExplicitComponent):
         # *finite* infeasibility penalty instead so the optimiser is pushed away
         # from the bad region rather than crashing the nonlinear solver.
         if not np.all(
-            np.isfinite([skin_m, rib_m, spar_m, wing_m, fail_margin, buck_margin, sigma_max, w_tip])
+            np.isfinite([skin_m, rib_m, spar_m, box_m, fail_margin, buck_margin, sigma_max, w_tip])
         ):
             skin_m = rib_m = spar_m = self._PENALTY_MASS / 3.0
-            wing_m = self._PENALTY_MASS
+            stiffener_m = 0.0
+            box_m = self._PENALTY_MASS
             fail_margin = buck_margin = self._PENALTY_MARGIN
             sigma_max = 0.0
             w_tip = 0.0
 
         outputs["data:weight:airframe:wing:skin:mass"] = skin_m
+        if opt["n_stiffeners"] > 0:
+            outputs["data:weight:airframe:wing:stiffeners:mass"] = stiffener_m
         outputs["data:weight:airframe:wing:ribs:mass"] = rib_m
         outputs["data:weight:airframe:wing:spar:mass"] = spar_m
-        outputs["data:weight:airframe:wing:mass"] = wing_m
+        outputs["data:weight:airframe:wing:mass"] = box_m
         outputs["data:constraints:structures:wing:failure_margin"] = fail_margin
         outputs["data:constraints:structures:wing:buckling_margin"] = buck_margin
         outputs["data:loads:wing:sigma_max"] = sigma_max

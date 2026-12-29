@@ -104,6 +104,12 @@
             <tip units="m" is_input="True">0.0004</tip>
           </thickness>
         </skin>
+        <stiffeners>
+          <height>
+            <root units="m" is_input="True">0.008</root>
+            <tip units="m" is_input="True">0.004</tip>
+          </height>
+        </stiffeners>
         <spar>
           <cap_area>
             <root units="m**2" is_input="True">4e-05</root>
