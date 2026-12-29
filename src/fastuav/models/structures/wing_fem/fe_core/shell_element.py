@@ -135,7 +135,6 @@ def _plate_stiffness(xy, E, nu, t, kappa=5.0 / 6.0):
         ]
     )
     G = E / (2.0 * (1.0 + nu))
-    Ds = kappa * G * np.eye(2)
 
     dtype = np.result_type(xy, E, nu, t, float)
     K = np.zeros((len(xy), 12, 12), dtype=dtype)
@@ -173,7 +172,11 @@ def _plate_stiffness(xy, E, nu, t, kappa=5.0 / 6.0):
     N0, dxi0, deta0 = _shape_q4(0.0, 0.0)
     dNx0, dNy0, detJ0 = _jacobian(xy, dxi0, deta0)
     Bs = B_shear(N0, dNx0, dNy0)
-    K += (4.0 * t * detJ0)[:, None, None] * (np.swapaxes(Bs, 1, 2) @ Ds @ Bs)
+    # Residual bending flexibility (MacNeal, 1978): the element has no S-shaped bending, and
+    # would hold it by its transverse shear, far too stiff in a thin panel of one element.
+    sides = 2.0 * np.stack([dxi0 @ xy[:, :, 0].T, deta0 @ xy[:, :, 1].T], axis=1)
+    Ds = 1.0 / (1.0 / (kappa * G * t[:, None]) + sides**2 / (E / (1.0 - nu**2) * t[:, None] ** 3))
+    K += (4.0 * detJ0)[:, None, None] * (np.swapaxes(Bs, 1, 2) @ (Ds[:, :, None] * Bs))
     return K
 
 
