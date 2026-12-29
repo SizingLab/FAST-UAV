@@ -17,6 +17,7 @@ from .constraints import (
     SparTipWallThicknessConstraint,
 )
 from .load_distribution import WingLoadDistribution
+from .mass import WingEdgesMass, WingMass
 from .tube_spar_foam import TubeSparFoamModel
 
 
@@ -68,13 +69,11 @@ class WingStructureFEM(om.Group):
         )
 
         if model == "tube_spar_foam":
-            self.add_subsystem(
-                "fem",
-                TubeSparFoamModel(
-                    n_elements=self.options["n_elements"], ks_rho=self.options["ks_rho"]
-                ),
-                promotes=["*"],
+            fem = TubeSparFoamModel(
+                n_elements=self.options["n_elements"], ks_rho=self.options["ks_rho"]
             )
+            box_chord_ratio = fem.options["box_chord_ratio"]
+            self.add_subsystem("fem", fem, promotes=["*"])
             self.add_subsystem(
                 "spar_root_diameter_constraint", SparRootDiameterConstraint(), promotes=["*"]
             )
@@ -94,13 +93,16 @@ class WingStructureFEM(om.Group):
         else:  # wingbox_shell -- imported lazily so the rest works before Stage B lands
             from .wingbox.wingbox_model import WingboxModel
 
-            self.add_subsystem(
-                "fem",
-                WingboxModel(
-                    n_span=self.options["n_span"],
-                    n_chord=self.options["n_chord"],
-                    n_stiffeners=self.options["n_stiffeners"],
-                    ks_rho=self.options["ks_rho"],
-                ),
-                promotes=["*"],
+            fem = WingboxModel(
+                n_span=self.options["n_span"],
+                n_chord=self.options["n_chord"],
+                n_stiffeners=self.options["n_stiffeners"],
+                ks_rho=self.options["ks_rho"],
             )
+            box_chord_ratio = fem.options["rs_ratio"] - fem.options["fs_ratio"]
+            self.add_subsystem("fem", fem, promotes=["*"])
+
+        self.add_subsystem(
+            "edges_mass", WingEdgesMass(box_chord_ratio=box_chord_ratio), promotes=["*"]
+        )
+        self.add_subsystem("mass", WingMass(), promotes=["*"])

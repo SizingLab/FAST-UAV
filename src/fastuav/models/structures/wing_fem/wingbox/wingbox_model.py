@@ -356,7 +356,7 @@ class WingboxModel(om.ExplicitComponent):
         )
 
         # Outputs
-        self.add_output("data:weight:airframe:wing:mass", units="kg", lower=0.0)
+        self.add_output("data:weight:airframe:wing:box:mass", units="kg", lower=0.0)
         self.add_output("data:weight:airframe:wing:spar:mass", units="kg", lower=0.0)
         self.add_output("data:weight:airframe:wing:skin:mass", units="kg", lower=0.0)
         if n_stiffeners > 0:
@@ -460,7 +460,7 @@ class WingboxModel(om.ExplicitComponent):
             outputs["data:weight:airframe:wing:stiffeners:mass"] = stiffener_m
         outputs["data:weight:airframe:wing:ribs:mass"] = rib_m
         outputs["data:weight:airframe:wing:spar:mass"] = spar_m
-        outputs["data:weight:airframe:wing:mass"] = box_m
+        outputs["data:weight:airframe:wing:box:mass"] = box_m
         outputs["data:constraints:structures:wing:failure_margin"] = fail_margin
         outputs["data:constraints:structures:wing:buckling_margin"] = buck_margin
         outputs["data:loads:wing:sigma_max"] = sigma_max

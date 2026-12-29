@@ -59,9 +59,11 @@ is what asks for blades high enough to hold the skin.
 ## Variables
 
 **Shared inputs (already in FAST-UAV):** `data:geometry:wing:{span,root:chord,
-tip:chord,root:thickness,tip:thickness}`, `mission:sizing:load_factor:ultimate`,
+tip:chord,root:thickness,tip:thickness,surface}`, `mission:sizing:load_factor:ultimate`,
 `optimization:variables:weight:mtow:guess`,
-`data:weight:airframe:wing:{spar,skin,ribs}:density`.
+`data:weight:airframe:wing:{spar,skin,ribs}:density`. The density of the skin, per unit
+of area, is that of the covering of the leading and trailing edges (0.2 kg/m² for a
+film); the skin of the box uses the density of its material, below.
 
 **New inputs to add to the source XML** (example values):
 
@@ -71,6 +73,7 @@ tip:chord,root:thickness,tip:thickness}`, `mission:sizing:load_factor:ultimate`,
 | `data:structures:wing:spar:material:stress:max` | 600e6 | Pa |
 | `data:structures:wing:skin:material:E` | 70e9 | Pa |
 | `data:structures:wing:skin:material:stress:max` | 300e6 | Pa |
+| `data:structures:wing:skin:material:density` | 1600 | kg/m³ |
 | `data:structures:wing:foam:E`  (tube_spar_foam) | 30e6 | Pa |
 | `data:structures:wing:foam:density`  (tube_spar_foam) | 60 | kg/m³ |
 
@@ -89,8 +92,8 @@ tip:chord,root:thickness,tip:thickness}`, `mission:sizing:load_factor:ultimate`,
 (KS buckling utilisation − 1). **Objective:** `data:weight:airframe:wing:mass`
 (minimised directly, or indirectly via MTOW/endurance).
 
-**Diagnostic outputs:** `data:weight:airframe:wing:{mass,spar:mass,skin:mass,
-stiffeners:mass,ribs:mass,foam:mass}`, `data:loads:wing:{sigma_max,w_tip}`.
+**Diagnostic outputs:** `data:weight:airframe:wing:{box:mass,edges:mass,spar:mass,
+skin:mass,stiffeners:mass,ribs:mass,foam:mass}`, `data:loads:wing:{sigma_max,w_tip}`.
 
 ## Selecting it in a config
 
@@ -125,9 +128,8 @@ Validated against analytical/closed-form references (pure-NumPy cores):
 
 ## Known limitations / scope
 
-- **The wing mass is not complete.** Both models only weigh the box, i.e. half of the
-  chord: the leading and trailing edges are left out, whereas the analytic model
-  counts the skin of the whole planform. Do not compare their masses directly.
+- The leading and trailing edges, half of the chord, carry no load and only weigh their
+  covering, as the skin of the analytic model does.
 - `wingbox_shell` places a rib at **every** spanwise station, so the rib count
   equals `n_span + 1`. It is a sizing choice, not only a mesh one: the caps buckle
   as isolated columns between two ribs, the stiffened panels buckle between them, and

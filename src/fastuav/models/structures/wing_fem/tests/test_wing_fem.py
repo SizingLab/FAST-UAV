@@ -22,6 +22,8 @@ from fastuav.models.structures.wing_fem.fe_core.assembly import solve_clamped
 from fastuav.models.structures.wing_fem.fe_core.beam_solver import solve_bending_beam
 from fastuav.models.structures.wing_fem.fe_core.shell_element import shell_stiffness
 from fastuav.models.structures.wing_fem.load_distribution import WingLoadDistribution
+from fastuav.models.structures.wing_fem.mass import WingEdgesMass
+from fastuav.models.structures.wing_fem.wing_group import WingStructureFEM
 from fastuav.models.structures.wing_fem.wingbox import wingbox_model
 from fastuav.models.structures.wing_fem.wingbox.wingbox_model import WingboxModel
 
@@ -110,8 +112,8 @@ def test_stiffeners_weigh_and_hold_the_skin():
     # Two blades of 6 mm x 0.6 mm per skin
     mass = stiffened["data:weight:airframe:wing:stiffeners:mass"][0]
     assert mass == pytest.approx(4 * 6e-3 * 0.6e-3 * SPAN * 1600.0, rel=0.01)
-    wing = "data:weight:airframe:wing:mass"
-    assert stiffened[wing][0] == pytest.approx(plain[wing][0] + mass)
+    box = "data:weight:airframe:wing:box:mass"
+    assert stiffened[box][0] == pytest.approx(plain[box][0] + mass)
     margin = "data:constraints:structures:wing:buckling_margin"
     assert stiffened[margin][0] < plain[margin][0]
 
@@ -119,6 +121,39 @@ def test_stiffeners_weigh_and_hold_the_skin():
 def test_stiffeners_out_of_the_mesh_lines_are_refused():
     with pytest.raises(ValueError, match="does not divide n_chord"):
         _wingbox(10, 6, np.zeros(11), n_stiffeners=3)
+
+
+@pytest.mark.parametrize("wing_model", ["tube_spar_foam", "wingbox_shell"])
+def test_wing_mass_counts_the_leading_and_trailing_edges(wing_model):
+    prob = om.Problem(reports=False)
+    prob.model.add_subsystem("wing", WingStructureFEM(wing_model=wing_model), promotes=["*"])
+    prob.setup()
+    prob["data:geometry:wing:span"] = SPAN
+    prob["data:geometry:wing:surface"] = 0.6
+    prob["data:geometry:wing:root:chord"] = 0.30
+    prob["data:geometry:wing:tip:chord"] = 0.16
+    prob["data:geometry:wing:root:thickness"] = 0.036
+    prob["data:geometry:wing:tip:thickness"] = 0.019
+    prob["data:weight:airframe:wing:skin:density"] = 0.2
+    prob["optimization:variables:weight:mtow:guess"] = 11.5
+    prob.run_model()
+    # Both surfaces of the half of the chord that the box does not cover
+    edges = prob["data:weight:airframe:wing:edges:mass"][0]
+    assert edges == pytest.approx(2.0 * 0.5 * 0.6 * 0.2)
+    assert prob["data:weight:airframe:wing:mass"][0] == pytest.approx(
+        prob["data:weight:airframe:wing:box:mass"][0] + edges
+    )
+
+
+def test_edges_mass_partials():
+    prob = om.Problem(reports=False)
+    prob.model.add_subsystem("comp", WingEdgesMass(), promotes=["*"])
+    prob.setup()
+    prob["data:geometry:wing:surface"] = 0.6
+    prob["data:weight:airframe:wing:skin:density"] = 0.2
+    prob.run_model()
+    data = prob.check_partials(method="fd", form="central", step=1e-4, out_stream=None)
+    assert_check_partials(data, atol=1e-8, rtol=1e-8)
 
 
 def test_singular_stiffness_is_not_solved():

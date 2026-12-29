@@ -53,7 +53,7 @@ _SCALAR_INPUTS = (
 )
 _Q_NODES = "data:loads:wing:q_nodes"
 _OUTPUTS = (
-    "data:weight:airframe:wing:mass",
+    "data:weight:airframe:wing:box:mass",
     "data:weight:airframe:wing:spar:mass",
     "data:weight:airframe:wing:skin:mass",
     "data:weight:airframe:wing:foam:mass",
@@ -84,7 +84,9 @@ _FOAM_MASS = ("span", "c_root", "c_tip", "h_root", "h_tip", "rho_foam")
 _STRUCTURAL = _GEOMETRY + _GAUGES + _STIFFNESS
 # Scalar inputs each output depends on; the structural outputs also depend on the load.
 _DEPENDENCIES = {
-    "data:weight:airframe:wing:mass": tuple(dict.fromkeys(_SPAR_MASS + _SKIN_MASS + _FOAM_MASS)),
+    "data:weight:airframe:wing:box:mass": tuple(
+        dict.fromkeys(_SPAR_MASS + _SKIN_MASS + _FOAM_MASS)
+    ),
     "data:weight:airframe:wing:spar:mass": _SPAR_MASS,
     "data:weight:airframe:wing:skin:mass": _SKIN_MASS,
     "data:weight:airframe:wing:foam:mass": _FOAM_MASS,
@@ -161,7 +163,7 @@ class TubeSparFoamModel(om.ExplicitComponent):
         self.add_input("data:loads:wing:q_nodes", val=np.zeros(n_nodes), shape=n_nodes, units="N/m")
 
         # Outputs: masses
-        self.add_output("data:weight:airframe:wing:mass", units="kg", lower=0.0)
+        self.add_output("data:weight:airframe:wing:box:mass", units="kg", lower=0.0)
         self.add_output("data:weight:airframe:wing:spar:mass", units="kg", lower=0.0)
         self.add_output("data:weight:airframe:wing:skin:mass", units="kg", lower=0.0)
         self.add_output("data:weight:airframe:wing:foam:mass", units="kg", lower=0.0)
@@ -306,7 +308,7 @@ class TubeSparFoamModel(om.ExplicitComponent):
         m_foam = 2.0 * v["rho_foam"] * np.trapezoid(w_box * h, y_nodes)
 
         values = {
-            "data:weight:airframe:wing:mass": m_spar + m_faces + m_foam,
+            "data:weight:airframe:wing:box:mass": m_spar + m_faces + m_foam,
             "data:weight:airframe:wing:spar:mass": m_spar,
             "data:weight:airframe:wing:skin:mass": m_faces,
             "data:weight:airframe:wing:foam:mass": m_foam,
@@ -409,7 +411,7 @@ class TubeSparFoamModel(om.ExplicitComponent):
         d_sigmas = np.concatenate([d_sigma_spar, d_sigma_face], axis=1)
 
         derivatives = {
-            "data:weight:airframe:wing:mass": d_m_spar + d_m_faces + d_m_foam,
+            "data:weight:airframe:wing:box:mass": d_m_spar + d_m_faces + d_m_foam,
             "data:weight:airframe:wing:spar:mass": d_m_spar,
             "data:weight:airframe:wing:skin:mass": d_m_faces,
             "data:weight:airframe:wing:foam:mass": d_m_foam,
