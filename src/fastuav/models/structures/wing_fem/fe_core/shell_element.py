@@ -7,7 +7,9 @@ Each node carries 6 DOF ``[u, v, w, theta_x, theta_y, theta_z]`` in the global
 frame. The element is flat: it is built in a local frame (origin at node 0,
 local z = element normal), where the membrane and bending responses uncouple:
 
-* **Membrane** -- bilinear Q4 plane-stress, 2x2 Gauss (DOFs u, v).
+* **Membrane** -- bilinear Q4 plane-stress, 2x2 Gauss with the shear strain taken
+  at the centroid, so that a slender web bends in its plane without locking
+  (DOFs u, v).
 * **Bending + shear** -- Q4 Mindlin-Reissner plate with **selective reduced
   integration** (2x2 Gauss on bending, 1-point on transverse shear) to avoid
   shear locking for thin panels (DOFs w, theta_x, theta_y).
@@ -87,7 +89,10 @@ def _jacobian(xy, dN_dxi, dN_deta):
 
 
 def _membrane_stiffness(xy, E, nu, t):
-    """(n, 8, 8) plane-stress membrane stiffness (DOF order per node: u, v)."""
+    """
+    (n, 8, 8) plane-stress membrane stiffness (DOF order per node: u, v), selective
+    reduced integration (2x2 direct strains, shear strain of the centroid).
+    """
     D = (
         E
         / (1.0 - nu**2)
@@ -101,6 +106,8 @@ def _membrane_stiffness(xy, E, nu, t):
     )
     dtype = np.result_type(xy, E, nu, t, float)
     K = np.zeros((len(xy), 8, 8), dtype=dtype)
+    _, dxi0, deta0 = _shape_q4(0.0, 0.0)
+    dNx0, dNy0, _ = _jacobian(xy, dxi0, deta0)
     for xi in _GAUSS2:
         for eta in _GAUSS2:
             _, dxi, deta = _shape_q4(xi, eta)
@@ -108,8 +115,8 @@ def _membrane_stiffness(xy, E, nu, t):
             B = np.zeros((len(xy), 3, 8), dtype=dtype)
             B[:, 0, 0::2] = dNx
             B[:, 1, 1::2] = dNy
-            B[:, 2, 0::2] = dNy
-            B[:, 2, 1::2] = dNx
+            B[:, 2, 0::2] = dNy0
+            B[:, 2, 1::2] = dNx0
             K += (t * detJ)[:, None, None] * (np.swapaxes(B, 1, 2) @ D @ B)
     return K
 
