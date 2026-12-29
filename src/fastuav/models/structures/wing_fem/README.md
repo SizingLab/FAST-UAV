@@ -96,6 +96,10 @@ film); the skin of the box uses the density of its material, below.
 
 **Diagnostic outputs:** `data:weight:airframe:wing:{box:mass,edges:mass,spar:mass,
 skin:mass,stiffeners:mass,ribs:mass,foam:mass}`, `data:loads:wing:{sigma_max,w_tip}`.
+Along the span: the deflection `data:loads:wing:w_nodes` and the utilisations `data:loads:wing:strength` and
+`data:loads:wing:buckling:{skin,stiffeners,panel,caps,webs}` (wingbox) or `{tube,face}`
+(tube), 1 when the allowable is reached. `wing_structure_plot` draws them with the
+geometry and the masses.
 
 ## Selecting it in a config
 
@@ -125,6 +129,7 @@ Validated against analytical/closed-form references (pure-NumPy cores):
   10 bays), with and without stiffeners.
 - Stiffened panel: critical stress within 4% above a finite-strip analysis with discrete
   blades, and up to 18% below it, for 1 to 5 blades on 15 kg and 300 kg wings.
+- Spar webs: they carry the applied shear within 4% out of the end bays, for 5 to 20 bays.
 - Load model: half-span lift integral equals `n_ult·MTOW·g/2` exactly.
 - FAST-OAD registry discovery + config build/run confirmed for both models.
 

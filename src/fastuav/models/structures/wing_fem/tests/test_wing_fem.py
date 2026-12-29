@@ -67,6 +67,30 @@ def test_thin_panel_of_one_element_bends_in_s_shape():
     assert K[np.ix_(w, w)].sum() == pytest.approx(12.0 * bending * width / length**3, rel=1e-3)
 
 
+@pytest.mark.parametrize("n_span", [5, 10, 20])
+def test_spar_webs_carry_the_shear(n_span):
+    prob = _wingbox(n_span, 6, np.linspace(200.0, 0.0, n_span + 1), n_stiffeners=2)
+    # Constant section, so that the caps are not inclined
+    prob["data:geometry:wing:tip:chord"] = 0.30
+    prob["data:geometry:wing:tip:thickness"] = 0.036
+    prob["data:structures:wing:spar:web_thickness:root"] = 5e-4
+    prob["data:structures:wing:spar:web_thickness:tip"] = 5e-4
+    prob.run_model()
+    # Lift applied to the stations out of each bay, shared by two webs
+    y = np.linspace(0.0, SPAN / 2.0, n_span + 1)
+    lift = 200.0 * (1.0 - y / y[-1])
+    bay = y[1]
+    loads = np.zeros(n_span + 1)
+    loads[:-1] += bay * (2.0 * lift[:-1] + lift[1:]) / 6.0
+    loads[1:] += bay * (lift[:-1] + 2.0 * lift[1:]) / 6.0
+    shear = np.cumsum(loads[::-1])[-2::-1]
+    expected = shear / (2.0 * 0.036 * 5e-4) / plate_buckling_stress(70e9, 5e-4, 0.036, kc=5.35)
+    # The clamped bay and the last one, hardly loaded, are left out
+    np.testing.assert_allclose(
+        prob["data:loads:wing:buckling:webs"][1:-1], expected[1:-1], rtol=0.04
+    )
+
+
 @pytest.mark.parametrize("n_stiffeners", [0, 2])
 def test_slender_wingbox_bends_as_a_beam(n_stiffeners):
     n_span, semi_span = 10, 2.5
@@ -133,6 +157,19 @@ def test_stiffeners_weigh_and_hold_the_skin():
 def test_stiffeners_out_of_the_mesh_lines_are_refused():
     with pytest.raises(ValueError, match="does not divide n_chord"):
         _wingbox(10, 6, np.zeros(11), n_stiffeners=3)
+
+
+def test_outputs_along_the_span_agree_with_the_margins():
+    prob = _wingbox(10, 6, np.linspace(200.0, 0.0, 11), n_stiffeners=2)
+    prob.run_model()
+    modes = ("skin", "stiffeners", "panel", "caps", "webs")
+    buckling = max(prob[f"data:loads:wing:buckling:{mode}"].max() for mode in modes)
+    margin = prob["data:constraints:structures:wing:buckling_margin"][0]
+    assert buckling == pytest.approx(margin + 1.0, abs=0.05)
+    margin = prob["data:constraints:structures:wing:failure_margin"][0]
+    assert prob["data:loads:wing:strength"].max() == pytest.approx(margin + 1.0, abs=0.05)
+    assert prob["data:loads:wing:w_nodes"][0] == 0.0
+    assert prob["data:loads:wing:w_nodes"][-1] == prob["data:loads:wing:w_tip"][0]
 
 
 @pytest.mark.parametrize("wing_model", ["tube_spar_foam", "wingbox_shell"])

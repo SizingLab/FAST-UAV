@@ -40,6 +40,16 @@ def _taper(root, tip, eta):
     return root + (tip - root) * eta
 
 
+def _bay_max(utilisations, n_bays):
+    """Largest of the ``(eta, utilisation)`` in each bay, 0 where nothing is loaded."""
+    largest = np.zeros(n_bays, dtype=np.result_type(float, *[u for _, u in utilisations]))
+    for eta, u in utilisations:
+        bay = int(eta * n_bays)
+        if np.real(u) > np.real(largest[bay]):
+            largest[bay] = u
+    return largest
+
+
 def solve_wingbox(
     mesh,
     *,
@@ -146,6 +156,8 @@ def solve_wingbox(
     # --- skin stress (max von Mises over the two surfaces) + panel buckling ---
     u_skin = []
     u_skin_buck = []
+    u_stiffener_buck = []
+    u_panel_buck = []
     skin_mass = 0.0
     u_elem = np.array([u[node_dofs(q)] for q in skin_quads])
     stresses = zip(*membrane_stress(nodes[skin_quads], E_skin, nu, t_skin, u_elem))
@@ -155,7 +167,7 @@ def solve_wingbox(
         skin_quads, mesh["skin_edges"], t_skin, etas, stresses
     ):
         coords = nodes[q]
-        u_skin.append(cs_max([vm_t, vm_b]) / sig_skin)
+        u_skin.append((eta, cs_max([vm_t, vm_b]) / sig_skin))
         skin_mass += _quad_area(coords) * t * rho_skin
         # Local x runs root->tip (edge 0->1), so sigma_m[0] is the spanwise
         # membrane stress; only compressed panels (sx < 0) can buckle. The skin is
@@ -165,18 +177,18 @@ def solve_wingbox(
         if np.real(sx) < 0.0:
             b = cs_norm(nodes[edge[1]] - nodes[edge[0]])
             sig_cr = plate_buckling_stress(E_skin, t, b / (n_stiffeners + 1), nu=nu, kc=kc_skin)
-            u_skin_buck.append(-sx / sig_cr)
+            u_skin_buck.append((eta, -sx / sig_cr))
             if n_stiffeners > 0:
                 h_st = _taper(h_st_root, h_st_tip, eta)
                 t_st = h_st / stiffener_slenderness
                 # The blade alone, held along the skin and free on the other edge
                 sig_cr = plate_buckling_stress(E_skin, t_st, h_st, nu=nu, kc=0.43)
-                u_skin_buck.append(-sx / sig_cr)
+                u_stiffener_buck.append((eta, -sx / sig_cr))
                 # The skin and its blades together, between two ribs
                 sig_cr = stiffened_panel_buckling_stress(
                     E_skin, t, rib_pitch, b, n_stiffeners, h_st, t_st, nu=nu, coeff=panel_knockdown
                 )
-                u_skin_buck.append(-sx / sig_cr)
+                u_panel_buck.append((eta, -sx / sig_cr))
 
     # --- cap axial stress + column buckling ---
     u_cap = []
@@ -185,13 +197,13 @@ def solve_wingbox(
     for (e, A, L, T), (_, eta) in zip(cap_records, mesh["cap_beams"]):
         u_local = T @ u[node_dofs(e)]
         N = BeamElement3D.axial_force(L, E_cap, A, u_local)
-        u_cap.append(cs_abs(N / A) / sig_cap)
+        u_cap.append((eta, cs_abs(N / A) / sig_cap))
         cap_mass += A * L * rho_cap
         if np.real(N) < 0.0:  # only compressed caps buckle (Euler, free length = rib pitch)
             R = np.sqrt(A / np.pi)
             I_sec = 0.25 * np.pi * R**4
             sig_cr = column_buckling_stress(E_cap, I_sec, A, L, coeff=cap_fixity)
-            u_cap_buck.append(cs_abs(N / A) / sig_cr)
+            u_cap_buck.append((eta, cs_abs(N / A) / sig_cr))
 
     # --- spar-web shear stress + shear buckling ---
     u_web = []
@@ -199,9 +211,10 @@ def solve_wingbox(
     web_mass = 0.0
     u_elem = np.array([u[node_dofs(q)] for q in web_quads])
     stresses = zip(*membrane_stress(nodes[web_quads], E_web, nu, t_web, u_elem))
-    for q, t, (sigma_m, vm_t, vm_b) in zip(web_quads, t_web, stresses):
+    etas = [eta for _, eta in mesh["web_quads"]]
+    for q, t, eta, (sigma_m, vm_t, vm_b) in zip(web_quads, t_web, etas, stresses):
         coords = nodes[q]
-        u_web.append(cs_max([vm_t, vm_b]) / sig_web)
+        u_web.append((eta, cs_max([vm_t, vm_b]) / sig_web))
         web_mass += _quad_area(coords) * t * rho_web
         # The web carries the transverse shear: sigma_m[2] is the in-plane shear
         # (local x runs spanwise, local y vertical). Check shear buckling on the
@@ -209,24 +222,26 @@ def solve_wingbox(
         tau = cs_abs(sigma_m[2])
         b = cs_norm(coords[3] - coords[0])
         tau_cr = plate_buckling_stress(E_web, t, b, nu=nu, kc=ks_web)
-        u_web_buck.append(tau / tau_cr)
+        u_web_buck.append((eta, tau / tau_cr))
 
     # --- rib mass ---
     rib_mass = sum(_quad_area(nodes[list(q)]) * t_rib * rho_rib for q, _ in mesh["rib_quads"])
 
-    utilization = np.array(u_skin + u_cap + u_web)
+    utilization = np.array([u for _, u in u_skin + u_cap + u_web])
     failure_margin = ks_aggregate(utilization, ks_rho) - 1.0
     sigma_max = cs_max(utilization) * min(
         sig_skin, sig_cap, sig_web, key=np.real
     )  # representative scale
 
-    buck_list = u_skin_buck + u_cap_buck + u_web_buck
-    buck_util = np.array(buck_list) if buck_list else np.array([0.0])
+    buck_list = u_skin_buck + u_stiffener_buck + u_panel_buck + u_cap_buck + u_web_buck
+    buck_util = np.array([u for _, u in buck_list]) if buck_list else np.array([0.0])
     buckling_margin = ks_aggregate(buck_util, ks_rho) - 1.0
 
-    # tip transverse displacement
-    tip_nodes = mesh["station_nodes"][-1]
-    w_tip = cs_max(cs_abs([u[n * 6 + 2] for n in tip_nodes]))
+    # transverse displacement of the stations
+    w_nodes = np.array(
+        [cs_max(cs_abs([u[n * 6 + 2] for n in snodes])) for snodes in mesh["station_nodes"]]
+    )
+    n_bays = len(y) - 1
 
     return {
         "skin_mass": skin_mass,
@@ -237,10 +252,13 @@ def solve_wingbox(
         "failure_margin": failure_margin,
         "buckling_margin": buckling_margin,
         "sigma_max": sigma_max,
-        "w_tip": w_tip,
-        "max_skin_util": cs_max(u_skin),
-        "max_cap_util": cs_max(u_cap),
-        "max_web_util": cs_max(u_web) if u_web else 0.0,
+        "w_nodes": w_nodes,
+        "strength": _bay_max(u_skin + u_cap + u_web, n_bays),
+        "skin_buckling": _bay_max(u_skin_buck, n_bays),
+        "stiffener_buckling": _bay_max(u_stiffener_buck, n_bays),
+        "panel_buckling": _bay_max(u_panel_buck, n_bays),
+        "cap_buckling": _bay_max(u_cap_buck, n_bays),
+        "web_buckling": _bay_max(u_web_buck, n_bays),
     }
 
 
@@ -367,6 +385,19 @@ class WingboxModel(om.ExplicitComponent):
         self.add_output("data:loads:wing:sigma_max", units="Pa")
         self.add_output("data:loads:wing:w_tip", units="m")
 
+        # Along the span, for the plots: deflection of the stations, and largest
+        # utilisation of each bay (1: allowable reached at the ultimate load)
+        n_bays = self.options["n_span"]
+        self.add_output("data:loads:wing:w_nodes", shape=n_stations, units="m")
+        self.add_output("data:loads:wing:strength", shape=n_bays, units=None)
+        self.add_output("data:loads:wing:buckling:skin", shape=n_bays, units=None)
+        self.add_output("data:loads:wing:buckling:caps", shape=n_bays, units=None)
+        self.add_output("data:loads:wing:buckling:webs", shape=n_bays, units=None)
+        if n_stiffeners > 0:
+            self.add_output("data:loads:wing:buckling:stiffeners", shape=n_bays, units=None)
+            self.add_output("data:loads:wing:buckling:panel", shape=n_bays, units=None)
+            self.add_output("data:structures:wing:stiffeners:number", units=None)
+
     def setup_partials(self):
         # Complex step through mesh, assembly and solve: exact derivatives, where a
         # finite-difference step cannot suit gauges spanning several decades.
@@ -438,7 +469,7 @@ class WingboxModel(om.ExplicitComponent):
         fail_margin = res["failure_margin"]
         buck_margin = res["buckling_margin"]
         sigma_max = res["sigma_max"]
-        w_tip = res["w_tip"]
+        w_nodes = res["w_nodes"]
 
         # Robustness: a near-singular shell FE solve (degenerate mesh probed by
         # the optimiser) can yield non-finite displacements -> non-finite mass /
@@ -446,14 +477,16 @@ class WingboxModel(om.ExplicitComponent):
         # *finite* infeasibility penalty instead so the optimiser is pushed away
         # from the bad region rather than crashing the nonlinear solver.
         if not np.all(
-            np.isfinite([skin_m, rib_m, spar_m, box_m, fail_margin, buck_margin, sigma_max, w_tip])
+            np.isfinite(
+                [skin_m, rib_m, spar_m, box_m, fail_margin, buck_margin, sigma_max, w_nodes[-1]]
+            )
         ):
             skin_m = rib_m = spar_m = self._PENALTY_MASS / 3.0
             stiffener_m = 0.0
             box_m = self._PENALTY_MASS
             fail_margin = buck_margin = self._PENALTY_MARGIN
             sigma_max = 0.0
-            w_tip = 0.0
+            w_nodes = np.zeros_like(w_nodes)
 
         outputs["data:weight:airframe:wing:skin:mass"] = skin_m
         if opt["n_stiffeners"] > 0:
@@ -464,4 +497,13 @@ class WingboxModel(om.ExplicitComponent):
         outputs["data:constraints:structures:wing:failure_margin"] = fail_margin
         outputs["data:constraints:structures:wing:buckling_margin"] = buck_margin
         outputs["data:loads:wing:sigma_max"] = sigma_max
-        outputs["data:loads:wing:w_tip"] = w_tip
+        outputs["data:loads:wing:w_tip"] = w_nodes[-1]
+        outputs["data:loads:wing:w_nodes"] = w_nodes
+        outputs["data:loads:wing:strength"] = res["strength"]
+        outputs["data:loads:wing:buckling:skin"] = res["skin_buckling"]
+        outputs["data:loads:wing:buckling:caps"] = res["cap_buckling"]
+        outputs["data:loads:wing:buckling:webs"] = res["web_buckling"]
+        if opt["n_stiffeners"] > 0:
+            outputs["data:loads:wing:buckling:stiffeners"] = res["stiffener_buckling"]
+            outputs["data:loads:wing:buckling:panel"] = res["panel_buckling"]
+            outputs["data:structures:wing:stiffeners:number"] = opt["n_stiffeners"]
