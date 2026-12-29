@@ -41,6 +41,7 @@ model:
         wing_model: "wingbox_shell"   # "wingbox_shell" or "tube_spar_foam"
         n_span: 10                    # spanwise stations / ribs (wingbox_shell)
         n_chord: 6                    # chordwise shell panels (wingbox_shell)
+        n_stiffeners: 2               # blade stiffeners under each skin (wingbox_shell): 0, 1, 2 or 5 with 6 panels
         n_elements: 20                # beam elements (tube_spar_foam)
         ks_rho: 100.0                 # KS stress-aggregation sharpness
     wires:
@@ -169,6 +170,14 @@ optimization:
         lower: 0.0003   # minimum gauge (0.3 mm)
         upper: 0.004
         ref: 1e-3
+      - name: data:structures:wing:stiffeners:height:root  # to be removed if n_stiffeners is 0
+        lower: 0.003    # minimum gauge (0.3 mm), the blades are ten times higher than thick
+        upper: 0.012
+        ref: 1e-2
+      - name: data:structures:wing:stiffeners:height:tip  # to be removed if n_stiffeners is 0
+        lower: 0.003
+        upper: 0.012
+        ref: 1e-2
       - name: data:structures:wing:spar:cap_area:root
         lower: 5.0e-6
         upper: 5.0e-4

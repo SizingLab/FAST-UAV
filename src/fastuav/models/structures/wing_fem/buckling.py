@@ -61,6 +61,32 @@ def plate_buckling_stress(E, t, b, nu=0.3, kc=4.0):
     return kc * np.pi**2 * E / (12.0 * (1.0 - nu**2)) * (t / b) ** 2
 
 
+def stiffened_panel_buckling_stress(E, t, a, b, n_stiffeners, h_st, t_st, nu=0.3, coeff=1.0):
+    """
+    Critical compressive stress of a flat plate stiffened by ``n_stiffeners`` blades of
+    height ``h_st`` and thickness ``t_st``, parallel to the load and evenly spaced, when it
+    buckles as a whole between its four simply-supported edges:
+
+        N_cr = pi^2 / b^2 * min_m [ D_x (m b / a)^2 + 2 D + D (a / (m b))^2 ]
+
+    ``a`` is the length along the load, ``b`` the width and ``D`` the bending stiffness of
+    the plate. ``D_x`` adds to it the blades spread over their pitch, bent about the common
+    centroid of a blade and of its strip of plate. Without blades this is the simply-supported
+    plate. ``coeff`` is a knockdown for the imperfections.
+    """
+    pitch = b / (n_stiffeners + 1)
+    A_st = h_st * t_st
+    A_strip = pitch * t
+    I_st = A_st * h_st**2 / 12.0 + A_st * A_strip / (A_st + A_strip) * ((t + h_st) / 2.0) ** 2
+    D = E * t**3 / (12.0 * (1.0 - nu**2))
+    D_x = D + E * I_st / pitch
+
+    # The plate bends along the load in m half-waves, never shorter than its width
+    m = np.arange(1, int(np.ceil(np.real(a / b))) + 1)
+    N_cr = np.pi**2 / b**2 * (D_x * (m * b / a) ** 2 + 2.0 * D + D * (a / (m * b)) ** 2)
+    return coeff * N_cr[np.argmin(np.real(N_cr))] / (t + A_st / pitch)
+
+
 def column_buckling_stress(E, I_sec, A, L, coeff=1.0):
     """
     Euler column-buckling stress of a beam of section ``(I_sec, A)`` and free

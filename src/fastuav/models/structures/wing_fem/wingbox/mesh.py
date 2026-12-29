@@ -27,6 +27,8 @@ Elements
   torsion cell with the skins.
 * ``cap_beams`` -- spanwise beams along the 4 box corners (front/rear x
   upper/lower). These realise the spar-flange "booms" idealisation.
+* ``stiffener_beams`` -- spanwise beams under each skin, on the chordwise mesh lines
+  that split the box into ``n_stiffeners + 1`` equal panels.
 
 Each element record carries the mean spanwise ``eta = y / semi_span`` so the
 caller can taper thickness / cap area along the span.
@@ -38,7 +40,7 @@ import numpy as np
 
 
 def build_wingbox_mesh(
-    semi_span, c_root, c_tip, h_root, h_tip, fs_ratio, rs_ratio, n_span, n_chord
+    semi_span, c_root, c_tip, h_root, h_tip, fs_ratio, rs_ratio, n_span, n_chord, n_stiffeners=0
 ):
     """
     Returns a dict describing the half-span wingbox mesh:
@@ -46,6 +48,7 @@ def build_wingbox_mesh(
     ``nodes`` (N,3); ``skin_quads``/``rib_quads``/``web_quads`` lists of
     (4 node-ids, eta); ``skin_edges`` list of the (front spar, rear spar) node-ids
     at the inboard station of each skin quad; ``cap_beams`` list of (2 node-ids, eta);
+    ``stiffener_beams`` list of (2 node-ids, eta, surface);
     ``root_nodes`` (clamped); ``station_nodes`` (list per station, for load
     application); ``y_stations``.
     """
@@ -73,7 +76,8 @@ def build_wingbox_mesh(
         span = np.real(semi_span)
         return float(np.mean(np.real(nodes[list(ids), 1]))) / span if span > 0 else 0.0
 
-    skin_quads, skin_edges, rib_quads, web_quads, cap_beams = [], [], [], [], []
+    skin_quads, skin_edges, rib_quads, web_quads = [], [], [], []
+    cap_beams, stiffener_beams = [], []
 
     # Skins (upper surf=0, lower surf=1).
     for surf in (0, 1):
@@ -114,6 +118,14 @@ def build_wingbox_mesh(
                 e = (nid(j, i_corner, surf), nid(j + 1, i_corner, surf))
                 cap_beams.append((e, eta_of(e)))
 
+    # Stiffeners of both skins (upper surf=0, lower surf=1).
+    for k in range(1, n_stiffeners + 1):
+        i = k * n_chord // (n_stiffeners + 1)
+        for surf in (0, 1):
+            for j in range(n_span):
+                e = (nid(j, i, surf), nid(j + 1, i, surf))
+                stiffener_beams.append((e, eta_of(e), surf))
+
     root_nodes = [nid(0, i, s) for s in (0, 1) for i in range(n_chord + 1)]
     station_nodes = [
         [nid(j, i, s) for s in (0, 1) for i in range(n_chord + 1)] for j in range(n_span + 1)
@@ -126,6 +138,7 @@ def build_wingbox_mesh(
         "rib_quads": rib_quads,
         "web_quads": web_quads,
         "cap_beams": cap_beams,
+        "stiffener_beams": stiffener_beams,
         "root_nodes": root_nodes,
         "station_nodes": station_nodes,
         "y_stations": y_stations,

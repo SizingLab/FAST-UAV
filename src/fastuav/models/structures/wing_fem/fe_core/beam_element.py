@@ -276,6 +276,18 @@ class BeamElement3D(BeamElementBase):
             T[3 * b : 3 * b + 3, 3 * b : 3 * b + 3] = R
         return T
 
+    @staticmethod
+    def offset_matrix(dz):
+        """
+        Build the 12x12 matrix giving the displacements of an element that runs at a global
+        height ``dz`` above its nodes, rigidly linked to them.
+        """
+        B = np.eye(12, dtype=np.result_type(dz, float))
+        for n in (0, 6):
+            B[n, n + 4] = dz  # u + theta_y * dz
+            B[n + 1, n + 3] = -dz  # v - theta_x * dz
+        return B
+
     @classmethod
     def consistent_load_vector(cls, L, q_left, q_right):
         """

@@ -1,5 +1,6 @@
 """
-Checks of the FEM wing models: loads, buckling width, singular solve, spar constraints.
+Checks of the FEM wing models: loads, buckling, stiffeners, masses, singular solve, spar
+constraints.
 """
 
 import numpy as np
@@ -7,6 +8,10 @@ import openmdao.api as om
 import pytest
 from openmdao.utils.assert_utils import assert_check_partials
 
+from fastuav.models.structures.wing_fem.buckling import (
+    plate_buckling_stress,
+    stiffened_panel_buckling_stress,
+)
 from fastuav.models.structures.wing_fem.constraints import (
     SparRootDiameterConstraint,
     SparRootWallThicknessConstraint,
@@ -23,9 +28,13 @@ from fastuav.models.structures.wing_fem.wingbox.wingbox_model import WingboxMode
 SPAN = 2.6  # m
 
 
-def _wingbox(n_span, n_chord, q_nodes):
+def _wingbox(n_span, n_chord, q_nodes, n_stiffeners=0):
     prob = om.Problem(reports=False)
-    prob.model.add_subsystem("comp", WingboxModel(n_span=n_span, n_chord=n_chord), promotes=["*"])
+    prob.model.add_subsystem(
+        "comp",
+        WingboxModel(n_span=n_span, n_chord=n_chord, n_stiffeners=n_stiffeners),
+        promotes=["*"],
+    )
     prob.setup()
     prob["data:geometry:wing:span"] = SPAN
     prob["data:geometry:wing:root:chord"] = 0.30
@@ -44,11 +53,12 @@ def test_rigid_rotation_of_a_shell_costs_no_energy():
         np.testing.assert_allclose(K @ u, 0.0, atol=1e-9 * np.abs(K).max())
 
 
-def test_slender_wingbox_bends_as_a_beam():
+@pytest.mark.parametrize("n_stiffeners", [0, 2])
+def test_slender_wingbox_bends_as_a_beam(n_stiffeners):
     n_span, semi_span = 10, 2.5
     eta = np.linspace(0.0, 1.0, n_span + 1)
     q = 200.0 * np.sqrt(1.0 - eta**2)
-    prob = _wingbox(n_span, 6, q)
+    prob = _wingbox(n_span, 6, q, n_stiffeners)
     prob["data:geometry:wing:span"] = 2.0 * semi_span
     prob.run_model()
 
@@ -60,7 +70,10 @@ def test_slender_wingbox_bends_as_a_beam():
     skins = 2.0 * 0.5 * taper(0.30, 0.16) * taper(8e-4, 4e-4) * (h / 2.0) ** 2
     caps = 4.0 * taper(4e-5, 1e-5) * (h / 2.0) ** 2
     webs = 2.0 * taper(6e-4, 4e-4) * h**3 / 12.0
-    beam = solve_bending_beam(semi_span * eta, 70e9 * (skins + caps + webs), q)
+    height = taper(8e-3, 4e-3)
+    arm = h / 2.0 - (taper(8e-4, 4e-4) + height) / 2.0
+    stiffeners = 2.0 * n_stiffeners * height**2 / 10.0 * (arm**2 + height**2 / 12.0)
+    beam = solve_bending_beam(semi_span * eta, 70e9 * (skins + caps + webs + stiffeners), q)
     assert prob["data:loads:wing:w_tip"][0] == pytest.approx(beam["w_tip"], rel=0.06)
 
 
@@ -72,6 +85,40 @@ def test_thicker_ribs_do_not_hold_the_skin_buckling():
         prob.run_model()
         margins.append(prob["data:constraints:structures:wing:buckling_margin"][0] + 1.0)
     assert margins[1] == pytest.approx(margins[0], rel=0.03)
+
+
+def test_panel_without_stiffeners_buckles_as_a_plate():
+    panel = stiffened_panel_buckling_stress(70e9, 1e-3, 0.4, 0.2, 0, 0.0, 0.0)
+    assert panel == pytest.approx(plate_buckling_stress(70e9, 1e-3, 0.2, kc=4.0))
+
+
+def test_stiffened_panel_buckles_as_with_finite_strips():
+    # Finite-strip analysis of the skin and of two discrete one-sided blades: 26.6 MPa
+    panel = stiffened_panel_buckling_stress(70e9, 0.59e-3, 0.235, 0.173, 2, 6.86e-3, 0.686e-3)
+    assert panel == pytest.approx(26.6e6, rel=0.04)
+
+
+def test_stiffeners_weigh_and_hold_the_skin():
+    load = np.linspace(200.0, 0.0, 11)
+    plain = _wingbox(10, 6, load)
+    plain.run_model()
+    stiffened = _wingbox(10, 6, load, n_stiffeners=2)
+    stiffened["data:structures:wing:stiffeners:height:root"] = 6e-3
+    stiffened["data:structures:wing:stiffeners:height:tip"] = 6e-3
+    stiffened.run_model()
+
+    # Two blades of 6 mm x 0.6 mm per skin
+    mass = stiffened["data:weight:airframe:wing:stiffeners:mass"][0]
+    assert mass == pytest.approx(4 * 6e-3 * 0.6e-3 * SPAN * 1600.0, rel=0.01)
+    wing = "data:weight:airframe:wing:mass"
+    assert stiffened[wing][0] == pytest.approx(plain[wing][0] + mass)
+    margin = "data:constraints:structures:wing:buckling_margin"
+    assert stiffened[margin][0] < plain[margin][0]
+
+
+def test_stiffeners_out_of_the_mesh_lines_are_refused():
+    with pytest.raises(ValueError, match="does not divide n_chord"):
+        _wingbox(10, 6, np.zeros(11), n_stiffeners=3)
 
 
 def test_singular_stiffness_is_not_solved():

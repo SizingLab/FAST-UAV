@@ -74,6 +74,7 @@ def _load_problem(use_aero_vectors):
 MODELS = {
     "tube_spar_foam": lambda: TubeSparFoamModel(n_elements=20),
     "wingbox_shell": lambda: WingboxModel(n_span=10, n_chord=6),
+    "stiffened_wingbox_shell": lambda: WingboxModel(n_span=10, n_chord=6, n_stiffeners=2),
 }
 
 
