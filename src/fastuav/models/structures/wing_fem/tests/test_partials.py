@@ -93,6 +93,15 @@ def test_fem_partials_match_central_differences(name):
     data = prob.check_partials(
         method="fd", form="central", step=1e-3, step_calc="rel", out_stream=None
     )
+    # The outputs along the span have derivatives too small for a relative tolerance: compare
+    # them with the size of the output instead.
+    partials = data["comp"]
+    along_span = [pair for pair in partials if prob[pair[0]].size > 1]
+    for output, variable in along_span:
+        error = partials[output, variable]["J_fwd"] - partials[output, variable]["J_fd"]
+        scale = np.abs(prob[output]).max() / np.abs(prob[variable]).max()
+        assert np.abs(error).max() < 1e-4 * scale, (output, variable)
+        del partials[output, variable]
     assert_check_partials(data, atol=1e-6, rtol=1e-4)
 
 

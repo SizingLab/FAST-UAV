@@ -61,6 +61,10 @@ _OUTPUTS = (
     "data:constraints:structures:wing:buckling_margin",
     "data:loads:wing:sigma_max",
     "data:loads:wing:w_tip",
+    "data:loads:wing:w_nodes",
+    "data:loads:wing:strength",
+    "data:loads:wing:buckling:tube",
+    "data:loads:wing:buckling:face",
 )
 
 # 2D beam stiffness: K_e = EI * sum(_K_COEF * L**_K_POW) / L**3
@@ -94,6 +98,10 @@ _DEPENDENCIES = {
     "data:constraints:structures:wing:buckling_margin": _STRUCTURAL,
     "data:loads:wing:sigma_max": _STRUCTURAL,
     "data:loads:wing:w_tip": _STRUCTURAL,
+    "data:loads:wing:w_nodes": _STRUCTURAL,
+    "data:loads:wing:strength": _STRUCTURAL + ("sig_spar", "sig_skin"),
+    "data:loads:wing:buckling:tube": _STRUCTURAL,
+    "data:loads:wing:buckling:face": _STRUCTURAL,
 }
 _LOADED = _OUTPUTS[4:]
 
@@ -172,6 +180,12 @@ class TubeSparFoamModel(om.ExplicitComponent):
         self.add_output("data:constraints:structures:wing:buckling_margin", units=None)
         self.add_output("data:loads:wing:sigma_max", units="Pa")
         self.add_output("data:loads:wing:w_tip", units="m")
+        # Along the span, for the plots: deflection of the nodes, and utilisation of each
+        # element (1: allowable reached at the ultimate load)
+        self.add_output("data:loads:wing:w_nodes", shape=n_nodes, units="m")
+        self.add_output("data:loads:wing:strength", shape=n_elem, units=None)
+        self.add_output("data:loads:wing:buckling:tube", shape=n_elem, units=None)
+        self.add_output("data:loads:wing:buckling:face", shape=n_elem, units=None)
 
     def setup_partials(self):
         # Exact derivatives of the discrete model, carried in forward mode through the
@@ -195,9 +209,9 @@ class TubeSparFoamModel(om.ExplicitComponent):
         for output, keys in _DEPENDENCIES.items():
             d = derivatives[output]
             for key in keys:
-                partials[output, names[key]] = d[col[key]]
+                partials[output, names[key]] = d[col[key]].reshape(-1, 1)
             if output in _LOADED:
-                partials[output, _Q_NODES] = d[n_s:]
+                partials[output, _Q_NODES] = d[n_s:].T.reshape(-1, d[n_s:].shape[0])
 
     def _evaluate(self, inputs, with_derivatives):
         """
@@ -316,6 +330,10 @@ class TubeSparFoamModel(om.ExplicitComponent):
             "data:constraints:structures:wing:buckling_margin": buckling_margin,
             "data:loads:wing:sigma_max": max(sigma_spar.max(), sigma_face.max()),
             "data:loads:wing:w_tip": w_tip,
+            "data:loads:wing:w_nodes": sol["u"][0::2],
+            "data:loads:wing:strength": np.maximum(u_spar, u_face),
+            "data:loads:wing:buckling:tube": u_tube_buck,
+            "data:loads:wing:buckling:face": u_face_buck,
         }
         if not with_derivatives:
             return values, None
@@ -419,5 +437,9 @@ class TubeSparFoamModel(om.ExplicitComponent):
             "data:constraints:structures:wing:buckling_margin": d_buckling,
             "data:loads:wing:sigma_max": d_sigmas[:, np.argmax(sigmas)],
             "data:loads:wing:w_tip": dw_tip,
+            "data:loads:wing:w_nodes": du[:, 0::2],
+            "data:loads:wing:strength": np.where(u_spar >= u_face, du_spar, du_face),
+            "data:loads:wing:buckling:tube": du_tube_buck,
+            "data:loads:wing:buckling:face": du_face_buck,
         }
         return values, derivatives
