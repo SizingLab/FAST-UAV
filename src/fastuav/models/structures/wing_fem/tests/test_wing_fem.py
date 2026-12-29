@@ -14,6 +14,7 @@ from fastuav.models.structures.wing_fem.constraints import (
     SparTipWallThicknessConstraint,
 )
 from fastuav.models.structures.wing_fem.fe_core.assembly import solve_clamped
+from fastuav.models.structures.wing_fem.fe_core.beam_solver import solve_bending_beam
 from fastuav.models.structures.wing_fem.fe_core.shell_element import shell_stiffness
 from fastuav.models.structures.wing_fem.load_distribution import WingLoadDistribution
 from fastuav.models.structures.wing_fem.wingbox import wingbox_model
@@ -41,6 +42,26 @@ def test_rigid_rotation_of_a_shell_costs_no_energy():
     for axis in np.eye(3):
         u = np.concatenate([np.append(np.cross(axis, node), axis) for node in coords])
         np.testing.assert_allclose(K @ u, 0.0, atol=1e-9 * np.abs(K).max())
+
+
+def test_slender_wingbox_bends_as_a_beam():
+    n_span, semi_span = 10, 2.5
+    eta = np.linspace(0.0, 1.0, n_span + 1)
+    q = 200.0 * np.sqrt(1.0 - eta**2)
+    prob = _wingbox(n_span, 6, q)
+    prob["data:geometry:wing:span"] = 2.0 * semi_span
+    prob.run_model()
+
+    # Default gauges of the component, at the middle of the bays
+    def taper(root, tip):
+        return root + (tip - root) * (eta[1:] + eta[:-1]) / 2.0
+
+    h = taper(0.036, 0.019)
+    skins = 2.0 * 0.5 * taper(0.30, 0.16) * taper(8e-4, 4e-4) * (h / 2.0) ** 2
+    caps = 4.0 * taper(4e-5, 1e-5) * (h / 2.0) ** 2
+    webs = 2.0 * taper(6e-4, 4e-4) * h**3 / 12.0
+    beam = solve_bending_beam(semi_span * eta, 70e9 * (skins + caps + webs), q)
+    assert prob["data:loads:wing:w_tip"][0] == pytest.approx(beam["w_tip"], rel=0.06)
 
 
 def test_thicker_ribs_do_not_hold_the_skin_buckling():
