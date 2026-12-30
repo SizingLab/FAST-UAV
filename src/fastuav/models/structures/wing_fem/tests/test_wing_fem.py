@@ -325,6 +325,43 @@ def test_wing_mass_counts_the_leading_and_trailing_edges(wing_model):
     )
 
 
+def _wingbox_wing(cap_fixity):
+    prob = om.Problem(reports=False)
+    prob.model.add_subsystem(
+        "wing", WingStructureFEM(wing_model="wingbox_shell", n_stiffeners=2), promotes=["*"]
+    )
+    prob.setup()
+    prob["data:geometry:wing:span"] = SPAN
+    prob["data:geometry:wing:surface"] = 0.6
+    prob["data:geometry:wing:root:chord"] = 0.30
+    prob["data:geometry:wing:tip:chord"] = 0.16
+    prob["data:geometry:wing:root:thickness"] = 0.036
+    prob["data:geometry:wing:tip:thickness"] = 0.019
+    prob["optimization:variables:weight:mtow:guess"] = 11.5
+    prob["data:structures:wing:spar:cap_fixity"] = cap_fixity
+    prob.run_model()
+    return prob
+
+
+def test_cap_fixity_of_the_input_file_only_holds_the_caps():
+    pinned, built_in = _wingbox_wing(1.0), _wingbox_wing(4.0)
+    caps = "data:loads:wing:buckling:caps"
+    assert pinned[caps].max() > 0.0
+    # Euler: the critical stress of a column goes as its end fixity
+    np.testing.assert_allclose(built_in[caps], pinned[caps] / 4.0, rtol=1e-12)
+    others = ["data:weight:airframe:wing:mass", "data:loads:wing:strength"]
+    others += [
+        f"data:loads:wing:buckling:{mode}" for mode in ("skin", "stiffeners", "panel", "webs")
+    ]
+    for name in others:
+        np.testing.assert_array_equal(built_in[name], pinned[name], err_msg=name)
+
+
+def test_cap_fixity_has_to_be_positive():
+    with pytest.raises(ValueError, match="cap_fixity"):
+        _wingbox_wing(0.0)
+
+
 def test_edges_mass_partials():
     prob = om.Problem(reports=False)
     prob.model.add_subsystem("comp", WingEdgesMass(), promotes=["*"])

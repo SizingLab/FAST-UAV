@@ -70,6 +70,7 @@ film); the skin of the box uses the density of its material, below.
 | `data:structures:wing:skin:material:E` | 70e9 | Pa |
 | `data:structures:wing:skin:material:stress:max` | 300e6 | Pa |
 | `data:structures:wing:skin:material:density` | 1600 | kg/m³ |
+| `data:structures:wing:spar:cap_fixity`  (wingbox_shell, optional) | 1 | - |
 | `data:structures:wing:foam:E`  (tube_spar_foam) | 30e6 | Pa |
 | `data:structures:wing:foam:density`  (tube_spar_foam) | 60 | kg/m³ |
 
@@ -162,6 +163,10 @@ analytic model keeps 3.0: do not compare its wing mass with theirs.
   its fall with the number of ribs. It is probably conservative: the skin and the web hold
   the caps between two ribs. Without it, the wing of the example goes from 2200 to 1932 g,
   its aspect ratio from 15.2 to 20 (upper bound) and the endurance from 188 to 214 min.
+  `data:structures:wing:spar:cap_fixity` scales the critical stress of the caps: 1 by
+  default, for caps pinned at the ribs, up to 4 to stand for that support (as much as twice
+  the ribs, for the caps only). It is an assumption to state with a result, not a design
+  variable: an optimiser would send it to its upper bound.
 - The ribs of the example weigh 160 kg/m³ with the stiffness of the skin, hence next to
   nothing (7 g).
 - `tube_spar_foam` may size a wing without a real tube: in the example, the tube ends at its

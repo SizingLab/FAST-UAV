@@ -118,6 +118,7 @@
             <root units="m**2" is_input="True">4e-05</root>
             <tip units="m**2" is_input="True">1e-05</tip>
           </cap_area>
+          <cap_fixity is_input="True">1.0</cap_fixity>
           <web_thickness>
             <root units="m" is_input="True">0.0006</root>
             <tip units="m" is_input="True">0.0004</tip>
