@@ -20,9 +20,13 @@ from fastuav.models.structures.wing_fem.constraints import (
 )
 from fastuav.models.structures.wing_fem.fe_core.assembly import solve_clamped
 from fastuav.models.structures.wing_fem.fe_core.beam_solver import solve_bending_beam
-from fastuav.models.structures.wing_fem.fe_core.shell_element import shell_stiffness
+from fastuav.models.structures.wing_fem.fe_core.shell_element import (
+    membrane_stress,
+    shell_stiffness,
+)
 from fastuav.models.structures.wing_fem.load_distribution import WingLoadDistribution
 from fastuav.models.structures.wing_fem.mass import WingEdgesMass
+from fastuav.models.structures.wing_fem.tube_spar_foam import TubeSparFoamModel
 from fastuav.models.structures.wing_fem.wing_group import WingStructureFEM
 from fastuav.models.structures.wing_fem.wingbox import wingbox_model
 from fastuav.models.structures.wing_fem.wingbox.wingbox_model import WingboxModel
@@ -45,6 +49,120 @@ def _wingbox(n_span, n_chord, q_nodes, n_stiffeners=0):
     prob["data:geometry:wing:tip:thickness"] = 0.019
     prob["data:loads:wing:q_nodes"] = q_nodes
     return prob
+
+
+def _rectangular_wingbox():
+    """Wing of constant section: box of 150 mm x 36 mm, two blades under each skin."""
+    prob = _wingbox(10, 6, np.linspace(200.0, 0.0, 11), n_stiffeners=2)
+    prob["data:geometry:wing:tip:chord"] = 0.30
+    prob["data:geometry:wing:tip:thickness"] = 0.036
+    for end in ("root", "tip"):
+        prob[f"data:structures:wing:skin:thickness:{end}"] = 6e-4
+        prob[f"data:structures:wing:spar:cap_area:{end}"] = 3e-5
+        prob[f"data:structures:wing:spar:web_thickness:{end}"] = 5e-4
+        prob[f"data:structures:wing:stiffeners:height:{end}"] = 6e-3
+    prob["data:structures:wing:ribs:thickness"] = 1e-3
+    prob["data:weight:airframe:wing:ribs:density"] = 160.0
+    prob["data:weight:airframe:wing:spar:density"] = 1500.0
+    prob.run_model()
+    return prob
+
+
+def _rectangular_tube_wing():
+    """Wing of constant section: tube of 30 mm x 1 mm in a sandwich of 150 mm x 36 mm."""
+    prob = om.Problem(reports=False)
+    prob.model.add_subsystem("comp", TubeSparFoamModel(), promotes=["*"])
+    prob.setup()
+    prob["data:geometry:wing:span"] = SPAN
+    for end in ("root", "tip"):
+        prob[f"data:geometry:wing:{end}:chord"] = 0.30
+        prob[f"data:geometry:wing:{end}:thickness"] = 0.036
+        prob[f"data:structures:wing:spar:diameter:outer:{end}"] = 0.030
+        prob[f"data:structures:wing:spar:wall:thickness:{end}"] = 1e-3
+    prob["data:weight:airframe:wing:spar:density"] = 1500.0
+    prob["data:loads:wing:q_nodes"] = np.linspace(200.0, 0.0, 21)
+    prob.run_model()
+    return prob
+
+
+def test_masses_of_a_rectangular_wingbox():
+    prob = _rectangular_wingbox()
+    skin = 2 * 0.15 * SPAN * 6e-4 * 1600.0
+    stiffeners = 4 * 6e-3 * 6e-4 * SPAN * 1600.0
+    spar = (4 * 3e-5 + 2 * 0.036 * 5e-4) * SPAN * 1500.0
+    ribs = 2 * 11 * 0.15 * 0.036 * 1e-3 * 160.0
+    assert prob["data:weight:airframe:wing:skin:mass"][0] == pytest.approx(skin)
+    assert prob["data:weight:airframe:wing:stiffeners:mass"][0] == pytest.approx(stiffeners)
+    assert prob["data:weight:airframe:wing:spar:mass"][0] == pytest.approx(spar)
+    assert prob["data:weight:airframe:wing:ribs:mass"][0] == pytest.approx(ribs)
+    assert prob["data:weight:airframe:wing:box:mass"][0] == pytest.approx(
+        skin + stiffeners + spar + ribs
+    )
+
+
+def test_masses_of_a_rectangular_tube_wing():
+    prob = _rectangular_tube_wing()
+    spar = np.pi * (0.015**2 - 0.014**2) * SPAN * 1500.0
+    skin = 2 * 0.15 * 3e-4 * SPAN * 1600.0
+    foam = 0.15 * 0.036 * SPAN * 60.0
+    assert prob["data:weight:airframe:wing:spar:mass"][0] == pytest.approx(spar)
+    assert prob["data:weight:airframe:wing:skin:mass"][0] == pytest.approx(skin)
+    assert prob["data:weight:airframe:wing:foam:mass"][0] == pytest.approx(foam)
+    assert prob["data:weight:airframe:wing:box:mass"][0] == pytest.approx(spar + skin + foam)
+
+
+def test_utilisations_of_a_rectangular_wingbox():
+    prob = _rectangular_wingbox()
+    # Beam theory at the middle of the third bay, away from the clamped root
+    bay = SPAN / 2.0 / 10.0
+    y = 2.5 * bay
+    moment = 200.0 * (SPAN / 2.0 - y) ** 3 / (6.0 * SPAN / 2.0)
+    skins_and_caps = (2 * 0.15 * 6e-4 + 4 * 3e-5) * 0.018**2
+    webs = 2 * 5e-4 * 0.036**3 / 12.0
+    blades = 4 * 6e-3 * 6e-4 * ((0.018 - 3.3e-3) ** 2 + 6e-3**2 / 12.0)
+    stress = moment * 0.018 / (skins_and_caps + webs + blades)
+    plate = np.pi**2 * 70e9 / (12.0 * (1.0 - 0.3**2))
+    allowable = {
+        "buckling:skin": 4.0 * plate * (6e-4 / 0.05) ** 2,  # between two blades
+        "buckling:stiffeners": 0.43 * plate * 0.1**2,
+        "buckling:panel": stiffened_panel_buckling_stress(70e9, 6e-4, bay, 0.15, 2, 6e-3, 6e-4),
+        "buckling:caps": np.pi * 70e9 * 3e-5 / (4.0 * bay**2),  # round caps between two ribs
+    }
+    for mode, limit in allowable.items():
+        utilisation = prob[f"data:loads:wing:{mode}"][2]
+        assert utilisation == pytest.approx(stress / limit, rel=0.05), mode
+    # The skin bends between its supports on top of that
+    assert prob["data:loads:wing:strength"][2] == pytest.approx(stress / 300e6, rel=0.1)
+
+
+def test_utilisations_of_a_rectangular_tube_wing():
+    prob = _rectangular_tube_wing()
+    # Beam theory at the middle of the fifth element
+    y = 4.5 * SPAN / 2.0 / 20.0
+    moment = 200.0 * (SPAN / 2.0 - y) ** 3 / (6.0 * SPAN / 2.0)
+    tube = 70e9 * np.pi / 4.0 * (0.015**4 - 0.014**4)
+    faces = 70e9 * 2 * 0.15 * 3e-4 * 0.018**2
+    foam = 30e6 * 0.15 * 0.036**3 / 12.0
+    curvature = moment / (tube + faces + foam)
+    allowable_tube = 0.3 * 70e9 * 1e-3 / 0.015
+    allowable_face = 0.5 * (70e9 * 30e6 * 30e6 / 2.6) ** (1.0 / 3.0)
+    for mode, stress, limit in (
+        ("strength", 70e9 * curvature * 0.018, 300e6),
+        ("buckling:tube", 70e9 * curvature * 0.015, allowable_tube),
+        ("buckling:face", 70e9 * curvature * 0.018, allowable_face),
+    ):
+        utilisation = prob[f"data:loads:wing:{mode}"][4]
+        assert utilisation == pytest.approx(stress / limit, rel=0.01), mode
+
+
+def test_von_mises_stress_of_a_sheared_panel():
+    coords = np.array([[0.0, 0.0, 0.0], [0.2, 0.0, 0.0], [0.2, 0.1, 0.0], [0.0, 0.1, 0.0]])
+    u = np.zeros(24)
+    u[0::6] = 1e-3 * coords[:, 1]  # shear strain of 1e-3
+    shear = 70e9 / 2.6 * 1e-3
+    stress, top, bottom = membrane_stress(coords[None], 70e9, 0.3, np.array([5e-4]), u[None])
+    np.testing.assert_allclose(stress[0], [0.0, 0.0, shear], atol=1.0)
+    np.testing.assert_allclose([top[0], bottom[0]], np.sqrt(3.0) * shear)
 
 
 @pytest.mark.parametrize("wing_model", ["tube_spar_foam", "wingbox_shell"])
@@ -266,6 +384,17 @@ def test_skin_buckling_width_is_the_spar_to_spar_distance(monkeypatch):
     # The box covers half of the chord, which goes from 0.30 m to 0.16 m
     assert max(widths) == pytest.approx(0.15)
     assert min(widths) > 0.08
+
+
+def test_default_lift_is_elliptic():
+    prob = om.Problem(reports=False)
+    prob.model.add_subsystem("comp", WingLoadDistribution(n_elements=20), promotes=["*"])
+    prob.setup()
+    prob["data:geometry:wing:span"] = SPAN
+    prob["optimization:variables:weight:mtow:guess"] = 11.5
+    prob.run_model()
+    q = prob["data:loads:wing:q_nodes"]
+    np.testing.assert_allclose(q / q[0], np.sqrt(1.0 - np.linspace(0.0, 1.0, 21) ** 2), atol=0.01)
 
 
 def test_zeros_completing_the_vlm_vectors_are_ignored():
