@@ -123,13 +123,15 @@ Validated against analytical/closed-form references (pure-NumPy cores):
 
 - 2-D beam: cantilever `w_tip = qL⁴/8EI` to ~1e-12.
 - `BeamElement3D`: `PL³/3EI` and torsion `TL/GJ` exact; transform orthonormal.
-- Shell: 6 rigid-body modes; cantilever bending vs `PL³/3EI` to 0.1%; membrane
+- Shell: cantilever bending vs `PL³/3EI` to 0.1% without Poisson effect; membrane
   tension to 1% with exact centroid stress.
 - **Wingbox vs equivalent-EI beam: tip deflection within 6%** (tapered 5 m wing,
   10 bays), with and without stiffeners.
 - Stiffened panel: critical stress within 4% above a finite-strip analysis with discrete
   blades, and up to 18% below it, for 1 to 5 blades on 15 kg and 300 kg wings.
 - Spar webs: they carry the applied shear within 4% out of the end bays, for 5 to 20 bays.
+- Rectangular wings of both models: masses equal to their closed form, buckling utilisations
+  within 8% (wingbox, inner half of the span) and 1% (tube) of beam theory.
 - Load model: half-span lift integral equals `n_ult·MTOW·g/2` exactly.
 - FAST-OAD registry discovery + config build/run confirmed for both models.
 
