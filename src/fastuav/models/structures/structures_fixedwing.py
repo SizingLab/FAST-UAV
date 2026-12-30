@@ -50,8 +50,8 @@ class StructuresFEM(om.Group):
     Reuses the analytic tail and fuselage models unchanged and swaps **only the
     wing** for a finite-element model (see
     :mod:`fastuav.models.structures.wing_fem`), which sizes the wing for minimum
-    structural mass under a bending-stress constraint driven by the top-level
-    MDO.
+    structural mass under strength and buckling constraints driven by the
+    top-level MDO.
 
     Options
     -------
@@ -59,7 +59,7 @@ class StructuresFEM(om.Group):
     n_elements : beam elements for the tube_spar_foam model.
     n_span, n_chord : shell mesh refinement for the wingbox_shell model.
     n_stiffeners : blade stiffeners under each skin for the wingbox_shell model.
-    ks_rho : KS aggregation sharpness for the stress constraint.
+    ks_rho : KS aggregation sharpness for the strength and buckling constraints.
     use_aero_vectors : drive the lift shape from the VLM spanwise vectors of the
         input file (else an elliptical stand-in built from the span).
     """
