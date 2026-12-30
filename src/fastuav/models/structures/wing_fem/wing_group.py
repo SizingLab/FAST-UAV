@@ -19,6 +19,7 @@ from .constraints import (
 from .load_distribution import WingLoadDistribution
 from .mass import WingEdgesMass, WingMass
 from .tube_spar_foam import TubeSparFoamModel
+from .wingbox.wingbox_model import WingboxModel
 
 
 class WingStructureFEM(om.Group):
@@ -90,9 +91,7 @@ class WingStructureFEM(om.Group):
                 SparTipWallThicknessConstraint(),
                 promotes=["*"],
             )
-        else:  # wingbox_shell -- imported lazily so the rest works before Stage B lands
-            from .wingbox.wingbox_model import WingboxModel
-
+        else:
             fem = WingboxModel(
                 n_span=self.options["n_span"],
                 n_chord=self.options["n_chord"],

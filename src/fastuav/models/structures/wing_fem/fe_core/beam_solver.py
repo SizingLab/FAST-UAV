@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .beam_element import BeamElement2D, tube_section_properties
+from .beam_element import BeamElement2D
 
 
 def solve_bending_beam(y_nodes, EI_mid, q_nodes, element_class=BeamElement2D):
@@ -70,37 +70,3 @@ def solve_bending_beam(y_nodes, EI_mid, q_nodes, element_class=BeamElement2D):
 
     w_tip = u[(n_nodes - 1) * dpn]
     return {"u": u, "M_bending": M_bending, "w_tip": w_tip}
-
-
-def solve_beam_fem(
-    semi_span: float,
-    R_root: float,
-    R_tip: float,
-    t_root: float,
-    t_tip: float,
-    E: float,
-    G: float,
-    q_nodes: np.ndarray,
-    n_elements: int = 20,
-):
-    """
-    Bare tapered-tube spar convenience wrapper around :func:`solve_bending_beam`.
-
-    Kept for verification against the standalone prototype and for the
-    spar-only limit of the ``tube_spar_foam`` model. Returns the tube geometry
-    sampled at nodes plus the bending solution.
-    """
-    n_nodes = n_elements + 1
-    y_nodes = np.linspace(0.0, semi_span, n_nodes)
-    eta = y_nodes / semi_span
-    R_nodes = R_root + (R_tip - R_root) * eta
-    t_nodes = t_root + (t_tip - t_root) * eta
-
-    R_mid = 0.5 * (R_nodes[:-1] + R_nodes[1:])
-    t_mid = 0.5 * (t_nodes[:-1] + t_nodes[1:])
-    Iy_mid = np.array([tube_section_properties(R, t)[1] for R, t in zip(R_mid, t_mid)])
-    EI_mid = E * Iy_mid
-
-    sol = solve_bending_beam(y_nodes, EI_mid, q_nodes, element_class=BeamElement2D)
-    sol.update({"y_nodes": y_nodes, "R_nodes": R_nodes, "t_nodes": t_nodes})
-    return sol

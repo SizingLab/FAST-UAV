@@ -17,10 +17,8 @@ local z = element normal), where the membrane and bending responses uncouple:
   ``(dv/dx - du/dy) / 2`` of the membrane: it stabilises the assembled system
   without resisting a rigid rotation.
 
-This selective-reduced-integration element is a standard, robust, locking-free
-flat shell; it is used here in place of the MITC4 assumed-strain element named
-in the plan because it is materially simpler to implement correctly and
-validate, and is fully adequate for the spanwise-bending stress objective.
+Selective reduced integration is simpler than the assumed strains of a MITC4 element
+and is enough for the regular meshes of a wingbox; it stiffens on distorted ones.
 
 Sign convention (local plate): a normal fibre rotates by ``theta_x`` about x and
 ``theta_y`` about y, giving curvatures
