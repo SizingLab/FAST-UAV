@@ -51,7 +51,7 @@ def _wingbox(n_span, n_chord, q_nodes, n_stiffeners=0):
     return prob
 
 
-def _rectangular_wingbox():
+def _rectangular_wingbox(**inputs):
     """Wing of constant section: box of 150 mm x 36 mm, two blades under each skin."""
     prob = _wingbox(10, 6, np.linspace(200.0, 0.0, 11), n_stiffeners=2)
     prob["data:geometry:wing:tip:chord"] = 0.30
@@ -64,6 +64,8 @@ def _rectangular_wingbox():
     prob["data:structures:wing:ribs:thickness"] = 1e-3
     prob["data:weight:airframe:wing:ribs:density"] = 160.0
     prob["data:weight:airframe:wing:spar:density"] = 1500.0
+    for name, value in inputs.items():
+        prob[name] = value
     prob.run_model()
     return prob
 
@@ -133,6 +135,39 @@ def test_utilisations_of_a_rectangular_wingbox():
         assert utilisation == pytest.approx(stress / limit, rel=0.05), mode
     # The skin bends between its supports on top of that
     assert prob["data:loads:wing:strength"][2] == pytest.approx(stress / 300e6, rel=0.1)
+
+
+def test_strength_of_the_caps_of_a_rectangular_wingbox():
+    # Thick webs and a weak spar material: the caps reach their allowable first
+    prob = _rectangular_wingbox(
+        **{f"data:structures:wing:spar:web_thickness:{end}": 2e-3 for end in ("root", "tip")},
+        **{"data:structures:wing:spar:material:stress:max": 60e6},
+    )
+    y = 2.5 * SPAN / 2.0 / 10.0
+    moment = 200.0 * (SPAN / 2.0 - y) ** 3 / (6.0 * SPAN / 2.0)
+    skins_and_caps = (2 * 0.15 * 6e-4 + 4 * 3e-5) * 0.018**2
+    webs = 2 * 2e-3 * 0.036**3 / 12.0
+    blades = 4 * 6e-3 * 6e-4 * ((0.018 - 3.3e-3) ** 2 + 6e-3**2 / 12.0)
+    stress = moment * 0.018 / (skins_and_caps + webs + blades)
+    assert prob["data:loads:wing:strength"][2] == pytest.approx(stress / 60e6, rel=0.05)
+
+
+def test_strength_of_the_webs_of_a_rectangular_wingbox():
+    # Thin webs, a strong skin and a high load: the shear of the webs passes its allowable
+    prob = _rectangular_wingbox(
+        **{f"data:structures:wing:spar:web_thickness:{end}": 2e-4 for end in ("root", "tip")},
+        **{"data:structures:wing:skin:material:stress:max": 3000e6},
+        **{"data:loads:wing:q_nodes": np.linspace(10e3, 0.0, 11)},
+    )
+    y = 2.5 * SPAN / 2.0 / 10.0
+    shear_force = 10e3 * (SPAN / 2.0 - y) ** 2 / SPAN
+    von_mises = np.sqrt(3.0) * shear_force / (2 * 2e-4 * 0.036)
+    strength = prob["data:loads:wing:strength"]
+    assert strength[2] == pytest.approx(von_mises / 600e6, rel=0.05)
+    # The margin of the optimiser sees the webs too
+    assert strength.max() > 1.0
+    margin = prob["data:constraints:structures:wing:failure_margin"][0]
+    assert margin + 1.0 == pytest.approx(strength.max(), abs=0.05)
 
 
 def test_utilisations_of_a_rectangular_tube_wing():
@@ -432,6 +467,11 @@ def test_default_lift_is_elliptic():
     prob.run_model()
     q = prob["data:loads:wing:q_nodes"]
     np.testing.assert_allclose(q / q[0], np.sqrt(1.0 - np.linspace(0.0, 1.0, 21) ** 2), atol=0.01)
+    # Centre of half an ellipse at 4 / (3 pi) of the half-span
+    half_lift = 3.0 * 11.5 * 9.80665 / 2.0
+    assert _root_moment(prob, SPAN) == pytest.approx(
+        half_lift * 4.0 / (3.0 * np.pi) * SPAN / 2.0, rel=0.02
+    )
 
 
 def test_zeros_completing_the_vlm_vectors_are_ignored():
