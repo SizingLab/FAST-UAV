@@ -450,7 +450,9 @@ def test_zeros_completing_the_vlm_vectors_are_ignored():
     prob.run_model()
 
     q = prob["data:loads:wing:q_nodes"]
-    shape = np.interp(np.linspace(0.0, SPAN / 2.0, 21), y, cl * (0.3 - 0.1 * y))
+    # The stations are centres of panels: the tip is half a panel after the last one
+    tip = y[-1] + 0.5 * (y[-1] - y[-2])
+    shape = np.interp(np.linspace(0.0, tip, 21), y, cl * (0.3 - 0.1 * y))
     np.testing.assert_allclose(q / q[0], shape / shape[0], rtol=1e-12)
 
     data = prob.check_partials(
@@ -465,6 +467,73 @@ def test_zeros_completing_the_vlm_vectors_are_ignored():
             partials["J_fwd"][:, :30], partials["J_fd"][:, :30], rtol=1e-5, atol=1e-4
         )
         assert not np.any(partials["J_fwd"][:, 30:])
+
+
+def _triangular_lift(span):
+    """Lift falling linearly to the tip, given at the centres of 40 panels of a wing of 4 m."""
+    y = (np.arange(40) + 0.5) * 2.0 / 40
+    prob = om.Problem(reports=False)
+    prob.model.add_subsystem(
+        "comp", WingLoadDistribution(n_elements=40, use_aero_vectors=True), promotes=["*"]
+    )
+    prob.setup()
+    prob["data:geometry:wing:span"] = span
+    prob["optimization:variables:weight:mtow:guess"] = 11.5
+    prob["data:aerodynamics:wing:low_speed:Y_vector"] = np.append(y, np.zeros(10))
+    prob["data:aerodynamics:wing:low_speed:CL_vector"] = np.append(1.0 - y / 2.0, np.zeros(10))
+    prob["data:aerodynamics:wing:low_speed:chord_vector"] = np.append(np.ones(40), np.zeros(10))
+    prob.run_model()
+    return prob
+
+
+def _root_moment(prob, span):
+    q = prob["data:loads:wing:q_nodes"]
+    y = np.linspace(0.0, span / 2.0, q.size)
+    # Simpson's rule: the lift is piecewise linear, its moment piecewise quadratic
+    weights = np.ones(q.size)
+    weights[1:-1:2], weights[2:-1:2] = 4.0, 2.0
+    return weights @ (q * y) * (y[1] - y[0]) / 3.0
+
+
+def test_lift_shape_of_the_vlm_follows_the_span():
+    half_lift = 3.0 * 11.5 * 9.80665 / 2.0
+    for span in (4.0, 5.0):
+        # Centre of a triangular lift at a third of the half-span (0.424 for an ellipse)
+        moment = _root_moment(_triangular_lift(span), span)
+        assert moment == pytest.approx(half_lift * span / 2.0 / 3.0, rel=2e-3)
+
+
+def test_lift_shape_of_the_vlm_partials():
+    prob = _triangular_lift(5.0)
+    data = prob.check_partials(
+        method="fd", form="central", step=1e-6, step_calc="rel", out_stream=None
+    )
+    out = "data:loads:wing:q_nodes"
+    for name in ("Y_vector", "CL_vector", "chord_vector"):
+        partials = data["comp"][out, f"data:aerodynamics:wing:low_speed:{name}"]
+        np.testing.assert_allclose(
+            partials["J_fwd"][:, :40], partials["J_fd"][:, :40], rtol=1e-5, atol=1e-4
+        )
+    partials = data["comp"][out, "data:geometry:wing:span"]
+    np.testing.assert_allclose(partials["J_fwd"], partials["J_fd"], rtol=1e-6)
+    # Stations given in another unit of length leave the lift as it is
+    stations = prob["data:aerodynamics:wing:low_speed:Y_vector"]
+    jacobian = data["comp"][out, "data:aerodynamics:wing:low_speed:Y_vector"]["J_fwd"]
+    np.testing.assert_allclose(jacobian @ stations, 0.0, atol=1e-9)
+
+
+def test_lift_shape_of_the_vlm_needs_two_stations():
+    prob = om.Problem(reports=False)
+    prob.model.add_subsystem(
+        "comp", WingLoadDistribution(n_elements=20, use_aero_vectors=True), promotes=["*"]
+    )
+    prob.setup()
+    prob["data:geometry:wing:span"] = SPAN
+    prob["optimization:variables:weight:mtow:guess"] = 11.5
+    for name in ("Y_vector", "CL_vector", "chord_vector"):
+        prob[f"data:aerodynamics:wing:low_speed:{name}"] = 0.0
+    with pytest.raises(ValueError, match="two stations"):
+        prob.run_model()
 
 
 @pytest.mark.parametrize(
