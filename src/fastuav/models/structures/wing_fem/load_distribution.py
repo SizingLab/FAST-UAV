@@ -11,7 +11,9 @@ sizing (``F_max = n_ult * MTOW * g / 2``):
 so the dynamic pressure / air density / true airspeed all cancel out and are
 not needed. Only the *shape* of the lift distribution matters; it is taken
 from the VLM spanwise ``CL_vector * chord_vector`` with ``use_aero_vectors``, otherwise
-an elliptical stand-in ``sqrt(1 - (y/(b/2))^2)`` derived from the span alone.
+an elliptical stand-in ``sqrt(1 - (y/(b/2))^2)`` derived from the span alone. The VLM
+stations are read as fractions of the half-span they were computed for, so the shape
+follows the span.
 
 Wing self-weight relief is intentionally omitted (as in the analytic model):
 it is a secondary effect and would create a feedback loop with the wing mass
@@ -132,13 +134,24 @@ class WingLoadDistribution(om.ExplicitComponent):
         y_vlm = inputs["data:aerodynamics:wing:low_speed:Y_vector"]
         return stations[np.argsort(y_vlm[stations])]
 
+    @staticmethod
+    def _vlm_semi_span(y_src):
+        # The stations are centres of panels: the tip is half a panel after the last one.
+        if y_src.size < 2:
+            raise ValueError(
+                "use_aero_vectors needs at least two stations with a chord in "
+                "data:aerodynamics:wing:low_speed:{Y,CL,chord}_vector."
+            )
+        return 1.5 * y_src[-1] - 0.5 * y_src[-2]
+
     def _source_shape(self, inputs, semi_span):
         if self.options["use_aero_vectors"]:
             y_vlm = np.asarray(inputs["data:aerodynamics:wing:low_speed:Y_vector"])
             cl_vlm = np.asarray(inputs["data:aerodynamics:wing:low_speed:CL_vector"])
             chord_vlm = np.asarray(inputs["data:aerodynamics:wing:low_speed:chord_vector"])
             order = self._vlm_order(inputs)
-            return y_vlm[order], (cl_vlm * chord_vlm)[order]
+            y_src = y_vlm[order]
+            return y_src * semi_span / self._vlm_semi_span(y_src), (cl_vlm * chord_vlm)[order]
         # Elliptical stand-in from the span only.
         y_src = np.linspace(0.0, semi_span, SPAN_MESH_POINT)
         eta = y_src / semi_span
@@ -176,15 +189,15 @@ class WingLoadDistribution(om.ExplicitComponent):
             "data:aerodynamics:wing:low_speed:CL_vector",
             "data:aerodynamics:wing:low_speed:chord_vector",
         )
+        # Both shapes scale with the span, so only the 1/(b/2) of the normalisation is left.
+        partials[out, "data:geometry:wing:span"] = -q / span
         if not self.options["use_aero_vectors"]:
-            # The elliptic shape scales with the span, so only the 1/(b/2) of the
-            # normalisation is left.
-            partials[out, "data:geometry:wing:span"] = -q / span
             return
 
         y_vlm, cl_vlm, chord_vlm = (np.asarray(inputs[name], dtype=float) for name in vectors)
         order = self._vlm_order(inputs)
-        y_src = y_vlm[order]
+        scale = semi_span / self._vlm_semi_span(y_vlm[order])
+        y_src = scale * y_vlm[order]
         f_src = (cl_vlm * chord_vlm)[order]
         eta = np.linspace(0.0, 1.0, n_nodes)
         y_fe = semi_span * eta
@@ -205,10 +218,13 @@ class WingLoadDistribution(om.ExplicitComponent):
         slope = np.where(inside, (f_src[k + 1] - f_src[k]) / dx, 0.0)
         d_y[rows, k] += slope * (t - 1.0)
         d_y[rows, k + 1] += -slope * t
-        d_span = slope * 0.5 * eta
+        # d_y is with respect to the scaled stations: back to the stations of the VLM,
+        # whose last two also set the scale.
+        d_tip = np.zeros(n_src)
+        d_tip[[-1, -2]] = 1.5, -0.5
+        d_y = scale * (d_y - np.outer(d_y @ y_src / semi_span, d_tip))
         d_f *= active[:, None]
         d_y *= active[:, None]
-        d_span *= active
 
         shape = np.clip(raw, 0.0, None)
         dy_fe = semi_span / n_elem
@@ -217,7 +233,6 @@ class WingLoadDistribution(om.ExplicitComponent):
         integral = dy_fe * trap @ shape
         target = n_ult * mass * g / 2.0
         if integral <= 0.0:
-            partials[out, "data:geometry:wing:span"] = -q / span
             for name in vectors:
                 partials[out, name] = 0.0
             return
@@ -228,10 +243,6 @@ class WingLoadDistribution(om.ExplicitComponent):
 
         d_q_f = d_q(d_f, dy_fe * trap @ d_f)
         d_q_y = d_q(d_y, dy_fe * trap @ d_y)
-        d_integral_span = dy_fe * trap @ d_span + (trap @ shape) * 0.5 / n_elem
-        partials[out, "data:geometry:wing:span"] = d_q(
-            d_span[:, None], np.atleast_1d(d_integral_span)
-        )[:, 0]
 
         # Back to the input order: f_src[j] = cl[order[j]] * chord[order[j]]
         d_cl = np.zeros((n_nodes, y_vlm.size))
