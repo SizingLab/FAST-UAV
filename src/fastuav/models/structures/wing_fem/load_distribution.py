@@ -2,7 +2,7 @@
 Spanwise aerodynamic load distribution for the FEM wing models.
 
 Builds the net distributed transverse load q(y) [N/m] along the half-span and
-resamples it onto the FE node mesh. The limit lift is fixed by the ultimate
+resamples it onto the FE node mesh. The lift is fixed by the ultimate
 load factor and the (guessed) MTOW, consistent with FAST-UAV's analytic spar
 sizing (``F_max = n_ult * MTOW * g / 2``):
 
@@ -10,8 +10,8 @@ sizing (``F_max = n_ult * MTOW * g / 2``):
 
 so the dynamic pressure / air density / true airspeed all cancel out and are
 not needed. Only the *shape* of the lift distribution matters; it is taken
-from the VLM spanwise ``CL_vector * chord_vector`` when available, otherwise an
-elliptical stand-in ``sqrt(1 - (y/(b/2))^2)`` derived from geometry alone.
+from the VLM spanwise ``CL_vector * chord_vector`` with ``use_aero_vectors``, otherwise
+an elliptical stand-in ``sqrt(1 - (y/(b/2))^2)`` derived from the span alone.
 
 Wing self-weight relief is intentionally omitted (as in the analytic model):
 it is a secondary effect and would create a feedback loop with the wing mass
@@ -52,7 +52,7 @@ def build_q_distribution(semi_span, y_src, lift_shape_src, n_ult, mass, n_elemen
     shape_fe = np.clip(shape_fe, 0.0, None)  # only upward lift sizes the spar
 
     integral = np.trapezoid(shape_fe, y_fe)
-    target = n_ult * mass * g / 2.0  # half-wing limit lift [N]
+    target = n_ult * mass * g / 2.0  # half-wing ultimate lift [N]
     if integral > 0.0:
         q_nodes = target * shape_fe / integral
     else:
@@ -81,7 +81,7 @@ class WingLoadDistribution(om.ExplicitComponent):
     With ``use_aero_vectors=False`` (default) the lift shape is an elliptical
     stand-in built from the span only, so the component is self-sufficient and
     does not depend on a VLM aerodynamic solve. Set it ``True`` to drive the
-    shape from the VLM spanwise ``CL_vector * chord_vector``.
+    shape from the VLM spanwise ``CL_vector * chord_vector``, which are then required.
     """
 
     def initialize(self):
@@ -104,16 +104,16 @@ class WingLoadDistribution(om.ExplicitComponent):
             self.add_input(
                 "data:aerodynamics:wing:low_speed:Y_vector",
                 shape=SPAN_MESH_POINT,
-                val=0.0,
+                val=np.nan,
                 units="m",
             )
             self.add_input(
-                "data:aerodynamics:wing:low_speed:CL_vector", shape=SPAN_MESH_POINT, val=0.0
+                "data:aerodynamics:wing:low_speed:CL_vector", shape=SPAN_MESH_POINT, val=np.nan
             )
             self.add_input(
                 "data:aerodynamics:wing:low_speed:chord_vector",
                 shape=SPAN_MESH_POINT,
-                val=0.0,
+                val=np.nan,
                 units="m",
             )
 
@@ -124,11 +124,6 @@ class WingLoadDistribution(om.ExplicitComponent):
     def setup_partials(self):
         self.declare_partials("data:loads:wing:q_nodes", "*", method="exact")
 
-    def _uses_vlm_shape(self, inputs):
-        return self.options["use_aero_vectors"] and bool(
-            np.max(np.abs(inputs["data:aerodynamics:wing:low_speed:CL_vector"])) > 0.0
-        )
-
     @staticmethod
     def _vlm_order(inputs):
         # The VLM completes its vectors with zeros: keep the stations that have a chord,
@@ -138,13 +133,13 @@ class WingLoadDistribution(om.ExplicitComponent):
         return stations[np.argsort(y_vlm[stations])]
 
     def _source_shape(self, inputs, semi_span):
-        if self._uses_vlm_shape(inputs):
+        if self.options["use_aero_vectors"]:
             y_vlm = np.asarray(inputs["data:aerodynamics:wing:low_speed:Y_vector"])
             cl_vlm = np.asarray(inputs["data:aerodynamics:wing:low_speed:CL_vector"])
             chord_vlm = np.asarray(inputs["data:aerodynamics:wing:low_speed:chord_vector"])
             order = self._vlm_order(inputs)
             return y_vlm[order], (cl_vlm * chord_vlm)[order]
-        # Elliptical stand-in from geometry only.
+        # Elliptical stand-in from the span only.
         y_src = np.linspace(0.0, semi_span, SPAN_MESH_POINT)
         eta = y_src / semi_span
         return y_src, np.sqrt(np.clip(1.0 - eta**2, 0.0, 1.0))
@@ -181,13 +176,10 @@ class WingLoadDistribution(om.ExplicitComponent):
             "data:aerodynamics:wing:low_speed:CL_vector",
             "data:aerodynamics:wing:low_speed:chord_vector",
         )
-        if not self._uses_vlm_shape(inputs):
+        if not self.options["use_aero_vectors"]:
             # The elliptic shape scales with the span, so only the 1/(b/2) of the
             # normalisation is left.
             partials[out, "data:geometry:wing:span"] = -q / span
-            if self.options["use_aero_vectors"]:
-                for name in vectors:
-                    partials[out, name] = 0.0
             return
 
         y_vlm, cl_vlm, chord_vlm = (np.asarray(inputs[name], dtype=float) for name in vectors)

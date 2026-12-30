@@ -47,6 +47,19 @@ def _wingbox(n_span, n_chord, q_nodes, n_stiffeners=0):
     return prob
 
 
+@pytest.mark.parametrize("wing_model", ["tube_spar_foam", "wingbox_shell"])
+def test_lift_shape_of_the_vlm_is_required_when_asked_for(wing_model):
+    prob = om.Problem(reports=False)
+    prob.model.add_subsystem(
+        "wing", WingStructureFEM(wing_model=wing_model, use_aero_vectors=True), promotes=["*"]
+    )
+    prob.setup()
+    prob.final_setup()
+    # FAST-OAD refuses to run with an input at NaN
+    for name in ("Y_vector", "CL_vector", "chord_vector"):
+        assert np.all(np.isnan(prob[f"data:aerodynamics:wing:low_speed:{name}"]))
+
+
 def test_rigid_rotation_of_a_shell_costs_no_energy():
     coords = np.array([[0.0, 0.0, 0.0], [0.13, 0.0, 0.01], [0.13, 0.03, 0.012], [0.0, 0.03, 0.002]])
     K = shell_stiffness(coords[None], 70e9, 0.3, np.array([5e-4]))[0][0]
