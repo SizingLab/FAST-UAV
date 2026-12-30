@@ -56,7 +56,7 @@ is what asks for blades high enough to hold the skin.
 | `n_chord` | 6 | chordwise shell panels (wingbox_shell) |
 | `n_stiffeners` | 0 | blade stiffeners under each skin (wingbox_shell); `n_stiffeners + 1` has to divide `n_chord` |
 | `ks_rho` | 100 | KS aggregation sharpness |
-| `use_aero_vectors` | False | drive lift shape from VLM `low_speed:{Y,CL,chord}_vector`; else elliptical from geometry |
+| `use_aero_vectors` | False | lift shape from the VLM `data:aerodynamics:wing:low_speed:{Y,CL,chord}_vector`, then required in the input file: no registered model computes them yet. They are fixed in metres: to be used at a fixed span. Otherwise elliptical, whatever the taper |
 
 ## Variables
 

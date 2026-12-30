@@ -60,8 +60,8 @@ class StructuresFEM(om.Group):
     n_span, n_chord : shell mesh refinement for the wingbox_shell model.
     n_stiffeners : blade stiffeners under each skin for the wingbox_shell model.
     ks_rho : KS aggregation sharpness for the stress constraint.
-    use_aero_vectors : drive the lift shape from VLM spanwise vectors (else
-        an elliptical stand-in built from geometry).
+    use_aero_vectors : drive the lift shape from the VLM spanwise vectors of the
+        input file (else an elliptical stand-in built from the span).
     """
 
     def initialize(self):
