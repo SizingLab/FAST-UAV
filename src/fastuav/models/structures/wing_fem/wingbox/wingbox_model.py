@@ -297,12 +297,6 @@ class WingboxModel(om.ExplicitComponent):
             "(~4 for a long simply-supported plate).",
         )
         self.options.declare(
-            "cap_fixity",
-            types=float,
-            default=1.0,
-            desc="Euler end-fixity coefficient for cap column buckling (1.0 = pinned-pinned).",
-        )
-        self.options.declare(
             "ks_web",
             types=float,
             default=5.35,
@@ -363,6 +357,13 @@ class WingboxModel(om.ExplicitComponent):
         self.add_input("data:structures:wing:spar:web_thickness:root", val=0.0006, units="m")
         self.add_input("data:structures:wing:spar:web_thickness:tip", val=0.0004, units="m")
         self.add_input("data:structures:wing:ribs:thickness", val=0.0006, units="m")
+        self.add_input(
+            "data:structures:wing:spar:cap_fixity",
+            val=1.0,
+            units=None,
+            desc="End fixity of the caps between two ribs, for their column buckling "
+            "(1 pinned, 4 built-in)",
+        )
 
         if n_stiffeners > 0:
             self.add_input("data:structures:wing:stiffeners:height:root", val=0.008, units="m")
@@ -407,6 +408,12 @@ class WingboxModel(om.ExplicitComponent):
         opt = self.options
         nu = opt["poisson"]
         semi_span = 0.5 * inputs["data:geometry:wing:span"][0]
+        cap_fixity = inputs["data:structures:wing:spar:cap_fixity"][0]
+        if np.real(cap_fixity) <= 0.0:
+            # A column without critical stress would end in the penalty below, silently
+            raise ValueError(
+                f"data:structures:wing:spar:cap_fixity = {np.real(cap_fixity)} has to be positive."
+            )
 
         mesh = build_wingbox_mesh(
             semi_span=semi_span,
@@ -455,7 +462,7 @@ class WingboxModel(om.ExplicitComponent):
             rho_web=inputs["data:weight:airframe:wing:spar:density"][0],
             sig_web=inputs["data:structures:wing:spar:material:stress:max"][0],
             kc_skin=opt["kc_skin"],
-            cap_fixity=opt["cap_fixity"],
+            cap_fixity=cap_fixity,
             ks_web=opt["ks_web"],
             **stiffeners,
         )
