@@ -1,11 +1,11 @@
 """
 ``wingbox_shell`` wing model: a true shell + beam finite-element wingbox.
 
-Upper/lower skins and chordwise ribs are SRI-Q4 shell elements; the four box
-corners are spanwise beam "booms" (the spars-as-beams idealisation), and so are the
-blade stiffeners of the skins, if any. The box is clamped at the root and loaded by
-the spanwise lift (applied vertically at the section nodes). Skin von-Mises and cap
-axial stresses are normalised by their allowables and KS-aggregated into a single
+Upper/lower skins, chordwise ribs and spar webs are SRI-Q4 shell elements; the spar caps,
+at the four corners of the box, are spanwise beams, and so are the blade stiffeners of the
+skins, if any. The box is clamped at the root and loaded by the spanwise lift (applied
+vertically at the section nodes). The von Mises stresses of the skins and webs and the
+axial stress of the caps are normalised by their allowables and KS-aggregated into a single
 failure margin (``<= 0`` feasible); the blades, of the material of the skin and closer
 to the neutral axis, are less stressed than it. The objective is the mass of the box
 (skins + stiffeners + ribs + spars, both half-wings).
@@ -266,10 +266,10 @@ class WingboxModel(om.ExplicitComponent):
     """Shell + beam wingbox FEM sizing component."""
 
     # Finite penalties substituted when the FE solve returns non-finite results
-    # (degenerate mesh): a clearly-too-heavy wing and a strongly violated
-    # feasibility margin, so the optimiser is steered away without NaN crashing
-    # the nonlinear solver.
-    _PENALTY_MASS = 1.0e3  # kg (both half-wings); ~3 orders above feasible
+    # (degenerate mesh): a wing far too heavy and a margin far too large, so that the line
+    # search steps back instead of the NaN crashing the nonlinear solver. They are constant:
+    # their gradient does not lead out of the region.
+    _PENALTY_MASS = 1.0e3  # kg (both half-wings)
     _PENALTY_MARGIN = 1.0e2  # dimensionless KS utilisation - 1 (>> 0)
 
     def initialize(self):
@@ -474,8 +474,7 @@ class WingboxModel(om.ExplicitComponent):
         # Robustness: a near-singular shell FE solve (degenerate mesh probed by
         # the optimiser) can yield non-finite displacements -> non-finite mass /
         # stresses, which would poison the whole MDA with NaN. Emit a strong but
-        # *finite* infeasibility penalty instead so the optimiser is pushed away
-        # from the bad region rather than crashing the nonlinear solver.
+        # *finite* infeasibility penalty instead of crashing the nonlinear solver.
         if not np.all(
             np.isfinite(
                 [skin_m, rib_m, spar_m, box_m, fail_margin, buck_margin, sigma_max, w_nodes[-1]]

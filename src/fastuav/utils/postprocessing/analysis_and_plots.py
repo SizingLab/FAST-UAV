@@ -856,6 +856,7 @@ def wing_structure_plot(
     """
     Returns a figure of the structure of a wing sized by finite elements: half-wing from
     above, root section, masses, and bending moment, utilisation and deflection along the span.
+    The wall of a tube spar is not drawn to scale.
 
     :param aircraft_file_path: path of data file
     :param file_formatter: the formatter that defines the format of data file. If not provided,
@@ -882,7 +883,7 @@ def wing_structure_plot(
         cols=3,
         subplot_titles=(
             "Half-wing from above",
-            "Root section, thicknesses drawn 5 times too thick",
+            "Root section, thickness of the plates x 5",
             "Mass [g]",
             "Bending moment at the ultimate load [N.m]",
             "Utilisation, 1 = allowable reached at the ultimate load",

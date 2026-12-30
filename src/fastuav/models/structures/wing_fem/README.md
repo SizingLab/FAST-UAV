@@ -17,12 +17,12 @@ bending backbone (`fe_core/beam_solver.py`). Outer-fibre stresses are recovered
 for the spar and the faces, normalised by their allowables, and KS-aggregated.
 
 ### `wingbox_shell`
-A true **shell + beam** wingbox: upper/lower skins and chordwise ribs are
-4-node flat shell elements (`fe_core/shell_element.py`), and the four box
-corners are spanwise beam booms (`fe_core/beam_element.py::BeamElement3D`) — the
-"spars as beams" idealisation. Assembled, clamped at the root, and loaded by the
-spanwise lift (`fe_core/assembly.py`, `wingbox/`). Skin von-Mises and cap axial
-stresses feed the KS constraint.
+A true **shell + beam** wingbox: upper/lower skins, chordwise ribs and the webs of the two
+spars are 4-node flat shell elements (`fe_core/shell_element.py`), and the four spar caps, at
+the corners of the box, are spanwise beams (`fe_core/beam_element.py::BeamElement3D`).
+Assembled, clamped at the root, and loaded by the spanwise lift (`fe_core/assembly.py`,
+`wingbox/`). The von Mises stresses of the skins and webs and the axial stress of the caps
+feed the KS constraint on strength; the buckling of the skins, caps and webs feeds another.
 
 With `n_stiffeners` > 0, blade stiffeners run along the span under both skins, evenly
 spaced between the spars. They are beams of the skin material, offset inside the box,
@@ -90,9 +90,9 @@ film); the skin of the box uses the density of its material, below.
 
 **Diagnostic outputs:** `data:weight:airframe:wing:{box:mass,edges:mass,spar:mass,
 skin:mass,stiffeners:mass,ribs:mass,foam:mass}`, `data:loads:wing:{sigma_max,w_tip}`.
-Along the span: the deflection `data:loads:wing:w_nodes` and the utilisations `data:loads:wing:strength` and
-`data:loads:wing:buckling:{skin,stiffeners,panel,caps,webs}` (wingbox) or `{tube,face}`
-(tube), 1 when the allowable is reached. `wing_structure_plot` draws them with the
+Along the span: the deflection `data:loads:wing:w_nodes` and the utilisations
+`data:loads:wing:strength` and `data:loads:wing:buckling:{skin,stiffeners,panel,caps,webs}`
+(wingbox) or `{tube,face}` (tube), 1 when the allowable is reached. `wing_structure_plot` draws them with the
 geometry and the masses.
 
 ## Selecting it in a config
@@ -142,8 +142,10 @@ analytic model keeps 3.0: do not compare its wing mass with theirs.
 - Negative manoeuvres are covered: both models have the same upper and lower skins.
 - Gusts are not computed. The limit factor to compare with 3.8 is the smaller of the gust
   formula (14 CFR 23.341) and of the stall limit `(V / V_stall)²`, a cap that these texts
-  do not state for the gusts. Beyond about 1.7 times the stall speed, check it and raise
-  the input if needed.
+  do not state for the gusts. Beyond about 1.7 times the stall speed (1.95, less a margin of
+  25% on the lift for the overshoot of the stall in a gust), check it and raise the input if
+  needed.
+- The elliptic lift ignores the taper: a rectangular wing carries more lift outboard.
 - Not covered: torsion (the lift is spread evenly over the section) and divergence, inertia
   relief of the wing mass (conservative), landing, launch, handling, masses on the wing.
 
@@ -156,10 +158,24 @@ analytic model keeps 3.0: do not compare its wing mass with theirs.
   as isolated columns between two ribs, the stiffened panels buckle between them, and
   more ribs give a lighter wing. The ribs are assumed rigid enough to hold the skin.
   Do not compare numbers of stiffeners at a single `n_span`.
+- The buckling of the caps as isolated columns drives the mass of the wingbox, and most of
+  its fall with the number of ribs. It is probably conservative: the skin and the web hold
+  the caps between two ribs. Without it, the wing of the example goes from 2200 to 1932 g,
+  its aspect ratio from 15.2 to 20 (upper bound) and the endurance from 188 to 214 min.
+- The ribs of the example weigh 160 kg/m³ with the stiffness of the skin, hence next to
+  nothing (7 g).
+- `tube_spar_foam` may size a wing without a real tube: in the example, the tube ends at its
+  lower bounds (95 g out of 2760 g) and the skins carry the bending. At the same geometry, a
+  tube of 45 mm gives the same mass within 3 g: start the optimisation from both.
+- The bounds of the design variables in the examples suit 15 kg. The stiffeners already need
+  more than theirs at 50 kg: widen them before going up in MTOW.
+- The box and the foam have the maximum thickness of the airfoil from 15 to 65% of the chord,
+  where a 4-digit NACA has 89 and 68% of it at the ends. This flatters the wingbox and
+  makes the foam heavier.
 - The stiffeners are an idealisation for small wings: at 15 kg the blades come out about
   7 mm high and 0.7 mm thick, where a sandwich skin would be more usual.
 - Buckling uses closed-form allowables, not an eigenvalue analysis, on isotropic skins and
-  without knockdown for the stiffened panels (`panel_knockdown` = 1).
+  without knockdown for the stiffened panels.
 - Linear small-deflection static analysis.
 - Shells are SRI-Q4 (see note above); single-element spurious shear modes are
   benign in constrained meshes (confirmed by the cantilever/wingbox checks).
