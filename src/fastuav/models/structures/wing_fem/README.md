@@ -7,10 +7,6 @@ unchanged and swaps **only the wing** for an FE model that sizes it for **minimu
 structural mass** under **bending-stress** and **buckling** constraints, driven by
 the top-level MDO.
 
-Seeded from the standalone `fast_uav_fem` tube-spar prototype, re-namespaced to
-FAST-UAV conventions and extended with the missing shell wingbox and
-foam-sandwich models.
-
 ## Two wing models (`wing_model` option)
 
 ### `tube_spar_foam`
@@ -36,10 +32,8 @@ whole panel between two ribs (`buckling.py::stiffened_panel_buckling_stress`), w
 is what asks for blades high enough to hold the skin.
 
 > **Shell formulation note.** The shells use a Q4 Mindlin–Reissner element with
-> **selective reduced integration** (2×2 bending, 1-point shear) rather than the
-> MITC4 named in the original plan: it is materially simpler to implement
-> correctly and validate, locking-free for thin panels, and adequate for the
-> bending-stress objective. The membrane shear strain is taken at the centroid, so
+> **selective reduced integration** (2×2 bending, 1-point shear), simpler than a MITC4
+> and enough for the regular meshes of a wingbox; it stiffens on distorted ones. The membrane shear strain is taken at the centroid, so
 > that the spar webs bend in their plane without locking, and the rotation about
 > the normal (drilling) is tied to the in-plane rotation of the membrane, so that
 > a rigid rotation costs no energy. The transverse shear of the plates includes the

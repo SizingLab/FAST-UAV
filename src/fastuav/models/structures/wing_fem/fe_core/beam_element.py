@@ -1,17 +1,8 @@
 """
 Beam element formulations for the wing-structure FEM.
 
-Ported from the standalone ``fast_uav_fem`` prototype and extended with a fully
-implemented 3D spatial frame element (``BeamElement3D``), used for the spar caps
-of the shell wingbox model.
-
-All element classes share a common interface so the assembly logic stays
-element-agnostic:
-
-* ``dof_per_node``                              -- DOF count per node
-* ``stiffness_matrix(L, E, G, A, Iy, Iz, J)``   -- local element stiffness
-* ``consistent_load_vector(L, q_left, q_right)``-- equivalent nodal loads
-* ``bending_moment_at_midpoint(L, E, Iy, u_e)`` -- stress-recovery helper
+* :class:`BeamElement2D` -- bending only, for the tube spar;
+* :class:`BeamElement3D` -- spatial frame, for the caps and stiffeners of the wingbox.
 
 Sign / coordinate convention
 ----------------------------
@@ -54,42 +45,11 @@ def tube_section_properties(R: float, t: float):
 
 
 # ---------------------------------------------------------------------------
-# Abstract base class
-# ---------------------------------------------------------------------------
-
-
-class BeamElementBase:
-    """
-    2-node beam element interface. Subclasses define DOF count and matrices.
-    """
-
-    n_nodes: int = 2
-    dof_per_node: int = 0  # set by subclass
-    n_load_components: int = 0  # number of distributed-load components per span station
-
-    @classmethod
-    def n_dof(cls) -> int:
-        return cls.n_nodes * cls.dof_per_node
-
-    @classmethod
-    def stiffness_matrix(cls, L, E, G, A, Iy, Iz, J):
-        raise NotImplementedError
-
-    @classmethod
-    def consistent_load_vector(cls, L, q_left, q_right):
-        raise NotImplementedError
-
-    @classmethod
-    def bending_moment_at_midpoint(cls, L, E, Iy, u_e):
-        raise NotImplementedError
-
-
-# ---------------------------------------------------------------------------
 # 2D Euler-Bernoulli element  (2 DOF/node: w, theta)
 # ---------------------------------------------------------------------------
 
 
-class BeamElement2D(BeamElementBase):
+class BeamElement2D:
     """
     2-node Euler-Bernoulli beam element, bending only.
 
@@ -101,7 +61,6 @@ class BeamElement2D(BeamElementBase):
     """
 
     dof_per_node = 2
-    n_load_components = 1  # only transverse distributed force q_w(y)
 
     @classmethod
     def stiffness_matrix(cls, L, E, G, A, Iy, Iz, J):
@@ -154,7 +113,7 @@ class BeamElement2D(BeamElementBase):
 # ---------------------------------------------------------------------------
 
 
-class BeamElement3D(BeamElementBase):
+class BeamElement3D:
     """
     2-node spatial Euler-Bernoulli frame element.
 
@@ -169,7 +128,6 @@ class BeamElement3D(BeamElementBase):
     """
 
     dof_per_node = 6
-    n_load_components = 2  # distributed transverse force in local y and z
 
     @classmethod
     def stiffness_matrix(cls, L, E, G, A, Iy, Iz, J):
@@ -289,57 +247,9 @@ class BeamElement3D(BeamElementBase):
         return B
 
     @classmethod
-    def consistent_load_vector(cls, L, q_left, q_right):
-        """
-        Equivalent nodal loads for transverse distributed loads given as
-        ``q_left = (qy_l, qz_l)`` and ``q_right = (qy_r, qz_r)`` (local frame),
-        each varying linearly along the element. Returns a length-12 vector in
-        the local DOF order. Axial and torsional distributed loads are assumed
-        zero (added later if needed).
-        """
-        q_left = np.atleast_1d(q_left).astype(float)
-        q_right = np.atleast_1d(q_right).astype(float)
-        qy_l, qz_l = q_left[0], q_left[-1] if q_left.size > 1 else q_left[0]
-        qy_r, qz_r = q_right[0], q_right[-1] if q_right.size > 1 else q_right[0]
-
-        f = np.zeros(12)
-        # x-y plane bending DOFs: v(1), theta_z(5), v(7), theta_z(11)
-        f[[1, 5, 7, 11]] = (L / 60.0) * np.array(
-            [
-                21.0 * qy_l + 9.0 * qy_r,
-                L * (3.0 * qy_l + 2.0 * qy_r),
-                9.0 * qy_l + 21.0 * qy_r,
-                -L * (2.0 * qy_l + 3.0 * qy_r),
-            ]
-        )
-        # x-z plane bending DOFs: w(2), theta_y(4), w(8), theta_y(10)
-        # theta_y couples with -w, so the moment rows flip sign.
-        f[[2, 4, 8, 10]] = (L / 60.0) * np.array(
-            [
-                21.0 * qz_l + 9.0 * qz_r,
-                -L * (3.0 * qz_l + 2.0 * qz_r),
-                9.0 * qz_l + 21.0 * qz_r,
-                L * (2.0 * qz_l + 3.0 * qz_r),
-            ]
-        )
-        return f
-
-    @classmethod
     def axial_force(cls, L, E, A, u_e_local):
         """
         Axial force N = E*A * du/dx (constant over the element), from the local
         DOF vector ``u_e_local`` (length 12). Positive in tension.
         """
         return E * A * (u_e_local[6] - u_e_local[0]) / L
-
-    @classmethod
-    def bending_moment_at_midpoint(cls, L, E, Iy, u_e_local):
-        """
-        Bending moment about the local y-axis (x-z plane) at the element
-        midpoint, for stress recovery on a spar cap. Uses the w/theta_y DOFs
-        ``[w1, theta_y1, w2, theta_y2] = u_e_local[[2, 4, 8, 10]]``.
-        """
-        w1, ty1, w2, ty2 = u_e_local[2], u_e_local[4], u_e_local[8], u_e_local[10]
-        # In the x-z plane theta_y = -dw/dx, so M = E*Iy*w'' uses the flipped row.
-        B_mid = np.array([0.0, 1.0 / L, 0.0, -1.0 / L])
-        return E * Iy * (B_mid @ np.array([w1, ty1, w2, ty2]))
