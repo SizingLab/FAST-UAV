@@ -198,10 +198,10 @@ class PropellerCatalogueSelection(om.ExplicitComponent):
             ] = m_pro
             outputs["data:propulsion:propeller:Ct:static:polynomial"] = outputs[
                 "data:propulsion:propeller:Ct:static:polynomial:catalogue"
-            ] = np.array([ct_static, 0])
+            ] = np.array([ct_static, 0, 0])
             outputs["data:propulsion:propeller:Cp:static:polynomial"] = outputs[
                 "data:propulsion:propeller:Cp:static:polynomial:catalogue"
-            ] = np.array([cp_static, 0])
+            ] = np.array([cp_static, 0, 0])
             outputs["data:propulsion:propeller:Ct:dynamic:polynomial"] = outputs[
                 "data:propulsion:propeller:Ct:dynamic:polynomial:catalogue"
             ] = inputs[

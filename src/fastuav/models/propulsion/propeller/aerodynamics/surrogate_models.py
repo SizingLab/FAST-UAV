@@ -25,8 +25,8 @@ class PropellerAerodynamicsModel:
     @staticmethod
     def aero_coefficients_static(
         beta,
-        ct_model: np.array = np.array([4.27e-02, 1.44e-01]),
-        cp_model: np.array = np.array([-1.48e-03, 9.72e-02]),
+        ct_model: np.array = np.array([-2.764e-02, 3.871e-01, -2.051e-01]),
+        cp_model: np.array = np.array([-1.562e-02, 1.215e-01, -9.15e-03]),
     ):
         """
         Compute the thrust and power coefficient in static conditions (zero advance ratio)
@@ -36,18 +36,19 @@ class PropellerAerodynamicsModel:
         beta: pitch-to-diameter ratio (-)
         ct_model: np.array
                 Array of model parameters for the static thrust coefficient.
-                ct = ct_model[0] + ct_model[1] * beta
+                ct = ct_model[0] + ct_model[1] * beta + ct_model[2] * beta**2 + ...
         cp_model: np.array
                 Array of model parameters for the static power coefficient.
-                cp = cp_model[0] + cp_model[1] * beta
+                cp = cp_model[0] + cp_model[1] * beta + cp_model[2] * beta**2 + ...
 
         Returns
         -------
         c_t_static: static thrust coefficient (-)
         c_p_static: static power coefficient (-)
         """
-        c_t_static = ct_model[0] + ct_model[1] * beta  # thrust coefficient in static
-        c_p_static = cp_model[0] + cp_model[1] * beta  # power coefficient in static
+        # polyval takes any number of coefficients
+        c_t_static = np.polynomial.polynomial.polyval(beta, ct_model)
+        c_p_static = np.polynomial.polynomial.polyval(beta, cp_model)
 
         return c_t_static, c_p_static
 
@@ -57,28 +58,28 @@ class PropellerAerodynamicsModel:
         J,
         ct_model: np.array = np.array(
             [
-                0.02791,
-                0.11867,
-                0.27334,
-                -0.28852,
-                -0.06543,
-                -0.23504,
-                0.02104,
-                0.0,
-                0.0,
-                0.18677,
+                0.0635,
+                -0.25892,
+                1.29364,
+                -1.14068,
+                -0.04722,
+                -0.1124,
+                0.10326,
+                -0.37101,
+                0.65637,
+                -0.25497,
             ]
         ),
         cp_model: np.array = np.array(
             [
-                0.01813,
-                -0.06218,
-                0.35712,
-                -0.23774,
-                0.00343,
-                -0.1235,
+                0.00445,
                 0.0,
-                0.07549,
+                0.20391,
+                -0.09992,
+                0.0,
+                -0.07979,
+                -0.03496,
+                0.03208,
                 0.0,
                 0.0,
             ]
@@ -139,34 +140,34 @@ class PropellerAerodynamicsModel:
         r_norm: float = 0.75,
         ct_model: np.array = np.array(
             [
-                0.02791,
-                0.11867,
-                0.27334,
-                -0.28852,
-                -0.06543,
-                -0.23504,
-                0.02104,
-                0.0,
-                0.0,
-                0.18677,
-                0.197,
-                1.094,
+                0.0635,
+                -0.25892,
+                1.29364,
+                -1.14068,
+                -0.04722,
+                -0.1124,
+                0.10326,
+                -0.37101,
+                0.65637,
+                -0.25497,
+                0.12902,
+                1.01748,
             ]
         ),
         cp_model: np.array = np.array(
             [
-                0.01813,
-                -0.06218,
-                0.35712,
-                -0.23774,
-                0.00343,
-                -0.1235,
+                0.00445,
                 0.0,
-                0.07549,
+                0.20391,
+                -0.09992,
+                0.0,
+                -0.07979,
+                -0.03496,
+                0.03208,
                 0.0,
                 0.0,
-                0.286,
-                0.993,
+                0.19909,
+                1.04071,
             ]
         ),
     ):
