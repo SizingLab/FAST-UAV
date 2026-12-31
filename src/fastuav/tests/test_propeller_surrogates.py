@@ -2,15 +2,18 @@
 
 from pathlib import Path
 
+import fastoad.api as oad
 import numpy as np
 import pandas as pd
 import pytest
 from fastoad.io import VariableIO
+from fastoad.openmdao.validity_checker import ValidityDomainChecker, ValidityStatus
 
 import fastuav
 from fastuav.models.propulsion.propeller.aerodynamics.surrogate_models import (
     PropellerAerodynamicsModel,
 )
+from fastuav.tests.test_convergence_specs import _make_configuration
 
 ROOT = Path(fastuav.__file__).parent
 POINTS = ROOT / "data/catalogues/Propeller/performances/APC_surrogate_fit_points.csv"
@@ -95,3 +98,20 @@ def test_coefficients_are_the_fit_of_the_apc_points(file_name, propulsion, famil
     values = [sum(c * beta**b * J**j for c, (b, j) in zip(law, DYNAMIC)) for beta in betas]
     zeros = [J[np.argmax(value <= 0)] for value in values]
     assert zero_line == pytest.approx(np.polyfit(betas, zeros, 1)[::-1], abs=1e-3)
+
+
+def test_diameters_outside_the_fit_are_reported(tmp_path):
+    """The limits must carry the names of the aircraft level, or the checker stays silent."""
+    problem = oad.FASTOADProblemConfigurator(
+        _make_configuration("hybrid", {}, str(tmp_path))
+    ).get_problem(read_inputs=True)
+    problem.setup()
+    problem.run_model()
+    names = {
+        f"data:propulsion:{propulsion}:propeller:diameter:estimated"
+        for propulsion in ("multirotor", "fixedwing")
+    }
+    for name in names:
+        problem.set_val(name, 4, units="inch")
+    records = ValidityDomainChecker.check_problem_variables(problem)
+    assert names <= {r.variable_name for r in records if r.status == ValidityStatus.TOO_LOW}

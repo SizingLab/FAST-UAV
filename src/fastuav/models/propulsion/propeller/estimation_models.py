@@ -6,6 +6,7 @@ import logging
 
 import numpy as np
 import openmdao.api as om
+from fastoad.openmdao.validity_checker import ValidityDomainChecker
 from stdatm import AtmosphereWithPartials
 
 from fastuav.models.propulsion.propeller.aerodynamics.surrogate_models import (
@@ -42,6 +43,14 @@ class PropellerEstimationModels(om.Group):
         self.add_subsystem("figure_of_merit", FigureOfMerit(), promotes=["*"])
 
 
+# Diameters [m] of the APC propellers used to fit the surrogate models (8 to 18 in, 12 to 24 in).
+# The names are those of the aircraft level, the checker does not see the ones used in the component.
+@ValidityDomainChecker(
+    {
+        "data:propulsion:multirotor:propeller:diameter:estimated": (0.2032, 0.4572),
+        "data:propulsion:fixedwing:propeller:diameter:estimated": (0.3048, 0.6096),
+    },
+)
 class Diameter(om.ExplicitComponent):
     """
     Computes propeller diameter from the takeoff scenario.
