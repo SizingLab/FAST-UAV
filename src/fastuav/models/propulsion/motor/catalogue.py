@@ -28,31 +28,20 @@ DF = pd.read_csv(PATH, sep=";")
 # No item of the catalogue fits outside this range: constrain the variable in the optimisation to stay inside.
 # The checker needs the promoted names: without the family for a component alone, with it in an aircraft.
 # It does not convert the limits of an aircraft: write them in the unit of the model that gives the variable.
+# The speed constant has no limit: the winding sets it freely.
 @ValidityDomainChecker(
     {
         "data:propulsion:motor:torque:max:estimated": (
             DF["Tmax_Nm"].min(),
             DF["Tmax_Nm"].max(),
         ),
-        "data:propulsion:motor:speed:constant:estimated": (
-            DF["Kv_SI"].min(),
-            DF["Kv_SI"].max(),
-        ),
         "data:propulsion:multirotor:motor:torque:max:estimated": (
             DF["Tmax_Nm"].min(),
             DF["Tmax_Nm"].max(),
         ),
-        "data:propulsion:multirotor:motor:speed:constant:estimated": (
-            DF["Kv_SI"].min(),
-            DF["Kv_SI"].max(),
-        ),
         "data:propulsion:fixedwing:motor:torque:max:estimated": (
             DF["Tmax_Nm"].min(),
             DF["Tmax_Nm"].max(),
-        ),
-        "data:propulsion:fixedwing:motor:speed:constant:estimated": (
-            DF["Kv_SI"].min(),
-            DF["Kv_SI"].max(),
         ),
     },
 )

@@ -13,7 +13,6 @@ from fastuav.tests.test_convergence_specs import _make_configuration
 # Variable -> (catalogue column, units of the column)
 LIMITS = {
     "motor:torque:max": (MOTORS["Tmax_Nm"], "N*m"),
-    "motor:speed:constant": (MOTORS["Kv_SI"], "rad/V/s"),
     "esc:power:max": (ESCS["Pmax_W"], "W"),
     "esc:voltage": (ESCS["Vmax_V"], "V"),
     "battery:voltage": (BATTERIES["Voltage_V"], "V"),
@@ -37,7 +36,7 @@ def _check_limits(problem, variable, name):
 
 def test_the_limits_come_from_the_non_dominated_catalogues():
     """The other tests read the same tables as the models, they would not notice another file."""
-    assert MOTORS["Kv_SI"].min() == pytest.approx(15.708, rel=1e-4)
+    assert MOTORS["Tmax_Nm"].max() == pytest.approx(6.048, rel=1e-3)
     assert ESCS["Pmax_W"].max() == pytest.approx(11396.0)
     assert BATTERIES["Capacity_As"].max() == pytest.approx(489600.0)
 
