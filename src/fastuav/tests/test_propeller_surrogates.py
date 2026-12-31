@@ -27,6 +27,10 @@ CASES = [
     ("problem_inputs_hybrid.xml", "fixedwing", "Thin Electric"),
 ]
 
+# Terms of the laws, as powers of (beta, J)
+STATIC = [(0, 0), (1, 0), (2, 0)]
+DYNAMIC = [(0, 0), (1, 0), (2, 0), (3, 0), (0, 1), (0, 2), (0, 3), (1, 1), (2, 1), (1, 2)]
+
 
 def test_static_law_follows_the_length_of_the_model():
     beta = 0.5
@@ -67,3 +71,27 @@ def test_input_files_match_the_apc_points(file_name, propulsion, family):
     )
     assert np.sqrt(np.mean((dynamic[:, 0] - df.Ct) ** 2)) < 0.005
     assert np.sqrt(np.mean((dynamic[:, 1] - df.Cp) ** 2)) < 0.004
+
+
+@pytest.mark.parametrize("coefficient", ["Ct", "Cp"])
+@pytest.mark.parametrize("file_name, propulsion, family", CASES)
+def test_coefficients_are_the_fit_of_the_apc_points(file_name, propulsion, family, coefficient):
+    variables = VariableIO(SOURCE_FILES / file_name).read()
+    df = pd.read_csv(POINTS, sep=";")
+    df = df[df.TYPE == family].assign(beta=lambda x: x.PITCH_IN / x.DIAMETER_IN)
+
+    for regime, powers, points in (("static", STATIC, df[df.J == 0]), ("dynamic", DYNAMIC, df)):
+        name = f"models:propulsion:{propulsion}:propeller:{coefficient}:{regime}:polynomial"
+        stored = np.array(variables[name].val)
+        law, zero_line = stored[: len(powers)], stored[len(powers) :]
+        kept = law != 0  # the terms dropped by the fit are stored as zeros
+        terms = np.column_stack([points.beta**b * points.J**j for b, j in powers])
+        fit = np.linalg.lstsq(terms[:, kept], points[coefficient], rcond=None)[0]
+        assert law[kept] == pytest.approx(fit, abs=1e-5)
+
+    # The last two coefficients: advance ratio where the dynamic law reaches zero, linear in beta
+    J = np.linspace(0, 2, 20001)
+    betas = np.unique(df.beta)
+    values = [sum(c * beta**b * J**j for c, (b, j) in zip(law, DYNAMIC)) for beta in betas]
+    zeros = [J[np.argmax(value <= 0)] for value in values]
+    assert zero_line == pytest.approx(np.polyfit(betas, zeros, 1)[::-1], abs=1e-3)
