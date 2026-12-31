@@ -107,30 +107,30 @@ class AerodynamicsModelParameters(om.ExplicitComponent):
     def setup(self):
         self.add_input(
             "models:propulsion:propeller:Ct:static:polynomial",
-            val=np.array([4.27e-02, 1.44e-01]),
+            val=np.array([-2.764e-02, 3.871e-01, -2.051e-01]),
             units=None,
         )
         self.add_input(
             "models:propulsion:propeller:Cp:static:polynomial",
-            val=np.array([-1.48e-03, 9.72e-02]),
+            val=np.array([-1.562e-02, 1.215e-01, -9.15e-03]),
             units=None,
         )
         self.add_input(
             "models:propulsion:propeller:Ct:dynamic:polynomial",
             val=np.array(
                 [
-                    0.02791,
-                    0.11867,
-                    0.27334,
-                    -0.28852,
-                    -0.06543,
-                    -0.23504,
-                    0.02104,
-                    0.0,
-                    0.0,
-                    0.18677,
-                    0.197,
-                    1.094,
+                    0.0635,
+                    -0.25892,
+                    1.29364,
+                    -1.14068,
+                    -0.04722,
+                    -0.1124,
+                    0.10326,
+                    -0.37101,
+                    0.65637,
+                    -0.25497,
+                    0.12902,
+                    1.01748,
                 ]
             ),
             units=None,
@@ -139,18 +139,18 @@ class AerodynamicsModelParameters(om.ExplicitComponent):
             "models:propulsion:propeller:Cp:dynamic:polynomial",
             val=np.array(
                 [
-                    0.01813,
-                    -0.06218,
-                    0.35712,
-                    -0.23774,
-                    0.00343,
-                    -0.1235,
+                    0.00445,
                     0.0,
-                    0.07549,
+                    0.20391,
+                    -0.09992,
+                    0.0,
+                    -0.07979,
+                    -0.03496,
+                    0.03208,
                     0.0,
                     0.0,
-                    0.286,
-                    0.993,
+                    0.19909,
+                    1.04071,
                 ]
             ),
             units=None,
