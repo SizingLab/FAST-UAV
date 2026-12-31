@@ -22,6 +22,7 @@ import plotly.graph_objects as go
 from fastoad.io import VariableIO
 from fastoad.openmdao.variables import VariableList
 from openmdao.utils.units import convert_units
+from plotly.subplots import make_subplots
 
 from fastuav.constants import MR_PROPULSION, PROPULSION_ID_LIST
 
@@ -842,6 +843,215 @@ def fixedwing_geometry_plot(
     fig = go.FigureWidget(fig)
 
     fig.update_layout(title_text="Drone Geometry", title_x=0.5, xaxis_title="y", yaxis_title="x")
+
+    return fig
+
+
+def wing_structure_plot(
+    aircraft_file_path: str,
+    file_formatter=None,
+    front_spar: float = 0.15,
+    rear_spar: float = 0.65,
+) -> go.FigureWidget:
+    """
+    Returns a figure of the structure of a wing sized by finite elements: half-wing from
+    above, root section, masses, and bending moment, utilisation and deflection along the span.
+    The wall of a tube spar is not drawn to scale.
+
+    :param aircraft_file_path: path of data file
+    :param file_formatter: the formatter that defines the format of data file. If not provided,
+                           default format will be assumed.
+    :param front_spar: chordwise position of the front of the box, as in the FEM models
+    :param rear_spar: chordwise position of the rear of the box, as in the FEM models
+    :return: wing structure figure
+    """
+    variables = VariableIO(aircraft_file_path, file_formatter).read()
+    is_wingbox = "data:structures:wing:spar:cap_area:root" in variables.names()
+
+    def get(name, units=None):
+        value = np.asarray(variables[name].value, dtype=float)
+        value = value if units is None else convert_units(value, variables[name].units, units)
+        return value if value.size > 1 else value.item()
+
+    semi_span = get("data:geometry:wing:span", "m") / 2.0
+    chord = np.array([get(f"data:geometry:wing:{end}:chord", "mm") for end in ("root", "tip")])
+    height = get("data:geometry:wing:root:thickness", "mm")
+    box = (front_spar, rear_spar)
+
+    fig = make_subplots(
+        rows=2,
+        cols=3,
+        subplot_titles=(
+            "Half-wing from above",
+            "Root section, thickness of the plates x 5",
+            "Mass [g]",
+            "Bending moment at the ultimate load [N.m]",
+            "Utilisation, 1 = allowable reached at the ultimate load",
+            "Deflection at the ultimate load [% of the semi-span]",
+        ),
+        vertical_spacing=0.2,
+    )
+
+    def add_line(row, col, x, y, color=COLS[7], width=1, dash=None, name=None, fill=None):
+        fig.add_trace(
+            go.Scatter(
+                x=x,
+                y=y,
+                mode="lines",
+                line=dict(color=color, width=width, dash=dash),
+                name=name,
+                showlegend=(row, col) == (2, 2),
+                fill="toself" if fill else None,
+                fillcolor=fill,
+            ),
+            row=row,
+            col=col,
+        )
+
+    def add_rectangle(x0, x1, y0, y1, color):
+        fig.add_shape(
+            type="rect", x0=x0, x1=x1, y0=y0, y1=y1, fillcolor=color, line_width=0, row=1, col=2
+        )
+
+    # Half-wing from above, leading edge at the top
+    span = [0.0, semi_span]
+    add_line(1, 1, [*span, *span[::-1], 0], [0, 0, -chord[1], -chord[0], 0])
+    add_line(
+        1,
+        1,
+        [*span, *span[::-1], 0],
+        [*(-front_spar * chord), *(-rear_spar * chord[::-1]), -front_spar * chord[0]],
+        color=COLS[0],
+        width=2,
+        fill="rgba(31, 119, 180, 0.2)",
+    )
+    # Root section: outline of a symmetric airfoil, for the scale only
+    x = np.linspace(0.0, 1.0, 60)
+    airfoil = 5.0 * height * (0.2969 * x**0.5 - 0.126 * x - 0.3516 * x**2 + 0.2843 * x**3)
+    airfoil -= 5.0 * height * 0.1036 * x**4
+    add_line(1, 2, [*x * chord[0], *x[::-1] * chord[0]], [*airfoil, *-airfoil[::-1]])
+    left, right = (position * chord[0] for position in box)
+
+    if is_wingbox:
+        n_bays = len(variables["data:loads:wing:strength"].value)
+        for eta in np.linspace(0.0, 1.0, n_bays + 1):
+            local_chord = chord[0] + (chord[1] - chord[0]) * eta
+            add_line(1, 1, [eta * semi_span] * 2, [-ratio * local_chord for ratio in box], COLS[0])
+        skin = get("data:structures:wing:skin:thickness:root", "mm")
+        web = get("data:structures:wing:spar:web_thickness:root", "mm")
+        cap = np.sqrt(get("data:structures:wing:spar:cap_area:root", "mm**2"))
+        for x_web in (left, right):
+            add_rectangle(x_web - 2.5 * web, x_web + 2.5 * web, -height / 2, height / 2, COLS[1])
+            for side in (-1, 1):
+                y_cap = side * height / 2
+                add_rectangle(
+                    x_web - cap / 2, x_web + cap / 2, y_cap - cap / 2, y_cap + cap / 2, COLS[1]
+                )
+        n_stiffeners = 0
+        if "data:structures:wing:stiffeners:number" in variables.names():
+            n_stiffeners = int(get("data:structures:wing:stiffeners:number"))
+            blade = get("data:structures:wing:stiffeners:height:root", "mm")
+        for i in range(1, n_stiffeners + 1):
+            ratio = front_spar + (rear_spar - front_spar) * i / (n_stiffeners + 1)
+            add_line(1, 1, span, -ratio * chord, COLS[2], dash="dot")
+            for side in (-1, 1):
+                add_rectangle(
+                    ratio * chord[0] - blade / 4,
+                    ratio * chord[0] + blade / 4,
+                    side * height / 2,
+                    side * (height / 2 - blade),
+                    COLS[2],
+                )
+    else:
+        skin = get("data:structures:wing:skin:face:thickness", "mm")
+        diameter = np.array(
+            [get(f"data:structures:wing:spar:diameter:outer:{e}", "mm") for e in ("root", "tip")]
+        )
+        wall = get("data:structures:wing:spar:wall:thickness:root", "mm")
+        middle = -(front_spar + rear_spar) / 2 * chord
+        for side in (-1, 1):
+            add_line(1, 1, span, middle + side * diameter / 2, COLS[1], width=2)
+        add_rectangle(left, right, -height / 2, height / 2, "rgba(255, 187, 120, 0.4)")
+        angle = np.linspace(0.0, 2.0 * np.pi, 60)
+        radius = (diameter[0] - wall) / 2
+        x_tube = (left + right) / 2 + radius * np.cos(angle)
+        add_line(1, 2, x_tube, radius * np.sin(angle), COLS[1], width=3)
+    for side in (-1, 1):
+        add_rectangle(left, right, side * height / 2, side * (height / 2 - 5 * skin), COLS[0])
+
+    # Masses
+    masses = {}
+    for part in ("skin", "stiffeners", "spar", "ribs", "foam", "edges"):
+        if f"data:weight:airframe:wing:{part}:mass" in variables.names():
+            masses[part] = get(f"data:weight:airframe:wing:{part}:mass", "g")
+    fig.add_trace(
+        go.Bar(
+            x=list(masses.values()),
+            y=list(masses),
+            orientation="h",
+            marker_color=COLS[0],
+            texttemplate="%{x:.0f}",
+            textposition="outside",
+            cliponaxis=False,
+            showlegend=False,
+        ),
+        row=1,
+        col=3,
+    )
+
+    # Bending moment, integral of the load outboard of each station
+    load = get("data:loads:wing:q_nodes", "N/m")
+    y_nodes = np.linspace(0.0, semi_span, load.size)
+    moment = [np.trapezoid((load * (y_nodes - y))[j:], y_nodes[j:]) for j, y in enumerate(y_nodes)]
+    add_line(2, 1, y_nodes, moment, COLS[0], width=2)
+
+    # Utilisation of each mode, at the middle of the bays
+    modes = {
+        "strength": "strength",
+        "buckling:skin": "buckling of the skin",
+        "buckling:stiffeners": "buckling of the stiffeners alone",
+        "buckling:panel": "buckling of the stiffened panel",
+        "buckling:caps": "buckling of the spar caps",
+        "buckling:webs": "buckling of the spar webs",
+        "buckling:tube": "buckling of the tube",
+        "buckling:face": "wrinkling of the skin",
+    }
+    for i, (mode, label) in enumerate(modes.items()):
+        if f"data:loads:wing:{mode}" in variables.names():
+            utilisation = get(f"data:loads:wing:{mode}")
+            y_mid = semi_span * (np.arange(utilisation.size) + 0.5) / utilisation.size
+            add_line(2, 2, y_mid, utilisation, COLS[i], width=2, name=label)
+    fig.add_hline(y=1.0, line=dict(color="black", width=1), row=2, col=2)
+
+    deflection = get("data:loads:wing:w_nodes", "m")
+    add_line(
+        2,
+        3,
+        np.linspace(0.0, semi_span, deflection.size),
+        100.0 * deflection / semi_span,
+        COLS[0],
+        width=2,
+    )
+
+    fig.update_xaxes(title_text="y [m]", range=span, row=2)
+    fig.update_xaxes(title_text="y [m]", row=1, col=1)
+    fig.update_yaxes(title_text="x [mm]", row=1, col=1)
+    fig.update_xaxes(title_text="x [mm]", row=1, col=2)
+    fig.update_yaxes(scaleanchor="x2", scaleratio=1, row=1, col=2)
+    fig.update_yaxes(autorange="reversed", row=1, col=3)
+    fig.update_yaxes(rangemode="tozero", row=2)
+
+    fig = go.FigureWidget(fig)
+    fig.update_layout(
+        title_text="Wing structure, %.0f g at an ultimate load factor of %.1f"
+        % (
+            get("data:weight:airframe:wing:mass", "g"),
+            get("mission:sizing:load_factor:ultimate"),
+        ),
+        title_x=0.5,
+        height=750,
+        legend=dict(orientation="h", x=0.5, xanchor="center", y=-0.12),
+    )
 
     return fig
 
