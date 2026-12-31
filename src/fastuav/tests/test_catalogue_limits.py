@@ -1,6 +1,7 @@
 """Tests of the limits set by the motor, ESC and battery catalogues."""
 
 import fastoad.api as oad
+import openmdao.api as om
 import pytest
 from fastoad.openmdao.validity_checker import ValidityDomainChecker, ValidityStatus
 
@@ -20,6 +21,20 @@ LIMITS = {
 }
 
 
+def _check_limits(problem, variable, name):
+    """Set values on both sides of each limit and compare the statuses reported."""
+    column, units = LIMITS[name]
+    for value, status in (
+        (0.99 * column.min(), ValidityStatus.TOO_LOW),
+        (1.01 * column.min(), ValidityStatus.OK),
+        (0.99 * column.max(), ValidityStatus.OK),
+        (1.01 * column.max(), ValidityStatus.TOO_HIGH),
+    ):
+        problem.set_val(variable, value, units=units)
+        records = ValidityDomainChecker.check_problem_variables(problem)
+        assert [r.status for r in records if r.variable_name == variable] == [status]
+
+
 @pytest.fixture(scope="module")
 def hybrid_problem(tmp_path_factory):
     """The hybrid holds both propulsion families."""
@@ -36,14 +51,15 @@ def hybrid_problem(tmp_path_factory):
 @pytest.mark.parametrize("name", list(LIMITS))
 def test_values_outside_the_catalogue_are_reported(hybrid_problem, propulsion, name):
     """The limits must carry the names and units of the aircraft level, or the check is wrong."""
-    variable = f"data:propulsion:{propulsion}:{name}:estimated"
-    column, units = LIMITS[name]
-    for value, status in (
-        (0.99 * column.min(), ValidityStatus.TOO_LOW),
-        (1.01 * column.min(), ValidityStatus.OK),
-        (0.99 * column.max(), ValidityStatus.OK),
-        (1.01 * column.max(), ValidityStatus.TOO_HIGH),
-    ):
-        hybrid_problem.set_val(variable, value, units=units)
-        records = ValidityDomainChecker.check_problem_variables(hybrid_problem)
-        assert [r.status for r in records if r.variable_name == variable] == [status]
+    _check_limits(hybrid_problem, f"data:propulsion:{propulsion}:{name}:estimated", name)
+
+
+@pytest.mark.parametrize("name", list(LIMITS))
+def test_values_outside_the_catalogue_are_reported_for_a_component_alone(name):
+    """A component run on its own keeps the names without the propulsion family."""
+    component = oad.RegisterOpenMDAOSystem.get_system(f"fastuav.propulsion.{name.split(':')[0]}")
+    problem = om.Problem(reports=False)
+    problem.model.add_subsystem("component", component, promotes=["*"])
+    problem.setup()
+    problem.run_model()
+    _check_limits(problem, f"data:propulsion:{name}:estimated", name)

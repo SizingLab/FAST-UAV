@@ -27,10 +27,18 @@ PATH = pth.join(
 DF = pd.read_csv(PATH, sep=";")
 
 
-# The names are those of the aircraft level, the checker does not see the ones used in the component.
-# The capacity is in kA*s, the unit of the model that estimates it.
+# The checker needs the promoted names: without the family for a component alone, with it in an aircraft.
+# In an aircraft the capacity is compared in kA*s, the unit of the model that estimates it.
 @ValidityDomainChecker(
     {
+        "data:propulsion:battery:voltage:estimated": (
+            DF["Voltage_V"].min(),
+            DF["Voltage_V"].max(),
+        ),
+        "data:propulsion:battery:capacity:estimated": (
+            DF["Capacity_As"].min(),
+            DF["Capacity_As"].max(),
+        ),
         "data:propulsion:multirotor:battery:voltage:estimated": (
             DF["Voltage_V"].min(),
             DF["Voltage_V"].max(),

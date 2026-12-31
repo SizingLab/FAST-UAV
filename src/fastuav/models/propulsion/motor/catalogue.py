@@ -25,9 +25,17 @@ PATH = pth.join(
 DF = pd.read_csv(PATH, sep=";")
 
 
-# The names are those of the aircraft level, the checker does not see the ones used in the component.
+# The checker needs the promoted names: without the family for a component alone, with it in an aircraft.
 @ValidityDomainChecker(
     {
+        "data:propulsion:motor:torque:max:estimated": (
+            DF["Tmax_Nm"].min(),
+            DF["Tmax_Nm"].max(),
+        ),
+        "data:propulsion:motor:speed:constant:estimated": (
+            DF["Kv_SI"].min(),
+            DF["Kv_SI"].max(),
+        ),
         "data:propulsion:multirotor:motor:torque:max:estimated": (
             DF["Tmax_Nm"].min(),
             DF["Tmax_Nm"].max(),
