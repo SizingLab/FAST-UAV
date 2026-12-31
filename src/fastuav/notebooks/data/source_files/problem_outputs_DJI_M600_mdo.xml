@@ -202,7 +202,7 @@
               <polynomial is_input="False">[0.01813, -0.06218, 0.35712, -0.23774, 0.00343, -0.1235, 0.0, 0.07549, 0.0, 0.0, 0.286, 0.993]<!--Polynomial function coef. for propeller Cp (non-static conditions)--><estimated is_input="False">[0.01813, -0.06218, 0.35712, -0.23774, 0.00343, -0.1235, 0.0, 0.07549, 0.0, 0.0, 0.286, 0.993]<!--Polynomial function coef. for propeller Cp (non-static conditions)--></estimated></polynomial>
             </dynamic>
             <static>
-              <polynomial is_input="False">[-0.00148, 0.0972]<!--Polynomial function coef. for propeller Cp (static conditions)--><estimated is_input="False">[-0.00148, 0.0972]<!--Polynomial function coef. for propeller Cp (static conditions)--></estimated></polynomial>
+              <polynomial is_input="False">[-0.00148, 0.0972, 0.0]<!--Polynomial function coef. for propeller Cp (static conditions)--><estimated is_input="False">[-0.00148, 0.0972, 0.0]<!--Polynomial function coef. for propeller Cp (static conditions)--></estimated></polynomial>
             </static>
           </Cp>
           <Ct>
@@ -210,7 +210,7 @@
               <polynomial is_input="False">[0.02791, 0.11867, 0.27334, -0.28852, -0.06543, -0.23504, 0.02104, 0.0, 0.0, 0.18677, 0.197, 1.094]<!--Polynomial function coef. for propeller Ct (non-static conditions)--><estimated is_input="False">[0.02791, 0.11867, 0.27334, -0.28852, -0.06543, -0.23504, 0.02104, 0.0, 0.0, 0.18677, 0.197, 1.094]<!--Polynomial function coef. for propeller Ct (non-static conditions)--></estimated></polynomial>
             </dynamic>
             <static>
-              <polynomial is_input="False">[0.0427, 0.144]<!--Polynomial function coef. for propeller Ct (static conditions)--><estimated is_input="False">[0.0427, 0.144]<!--Polynomial function coef. for propeller Ct (static conditions)--></estimated></polynomial>
+              <polynomial is_input="False">[0.0427, 0.144, 0.0]<!--Polynomial function coef. for propeller Ct (static conditions)--><estimated is_input="False">[0.0427, 0.144, 0.0]<!--Polynomial function coef. for propeller Ct (static conditions)--></estimated></polynomial>
             </static>
           </Ct>
         </propeller>
