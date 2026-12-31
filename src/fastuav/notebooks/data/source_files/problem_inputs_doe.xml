@@ -49,12 +49,12 @@
           <number is_input="True">12.0<!--Number of propellers for multirotor--></number>
           <Cp>
             <dynamic>
-              <polynomial is_input="True">[0.01813, -0.06218, 0.35712, -0.23774, 0.00343, -0.1235, 0.0, 0.07549, 0.0, 0.0, 0.286, 0.993]<!--Polynomial function coef. for propeller Cp (non-static conditions)--></polynomial>
+              <polynomial is_input="True">[0.00445, 0.0, 0.20391, -0.09992, 0.0, -0.07979, -0.03496, 0.03208, 0.0, 0.0, 0.19909, 1.04071]<!--Polynomial function coef. for propeller Cp (non-static conditions)--></polynomial>
             </dynamic>
           </Cp>
           <Ct>
             <dynamic>
-              <polynomial is_input="True">[0.02791, 0.11867, 0.27334, -0.28852, -0.06543, -0.23504, 0.02104, 0.0, 0.0, 0.18677, 0.197, 1.094]<!--Polynomial function coef. for propeller Ct (non-static conditions)--></polynomial>
+              <polynomial is_input="True">[0.0635, -0.25892, 1.29364, -1.14068, -0.04722, -0.1124, 0.10326, -0.37101, 0.65637, -0.25497, 0.12902, 1.01748]<!--Polynomial function coef. for propeller Ct (non-static conditions)--></polynomial>
             </dynamic>
           </Ct>
         </propeller>
