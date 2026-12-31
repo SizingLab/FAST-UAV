@@ -27,15 +27,25 @@ PATH = pth.join(
 DF = pd.read_csv(PATH, sep=";")
 
 
+# The names are those of the aircraft level, the checker does not see the ones used in the component.
+# The capacity is in kA*s, the unit of the model that estimates it.
 @ValidityDomainChecker(
     {
-        "data:propulsion:battery:voltage:estimated": (
+        "data:propulsion:multirotor:battery:voltage:estimated": (
             DF["Voltage_V"].min(),
             DF["Voltage_V"].max(),
         ),
-        "data:propulsion:battery:capacity:estimated": (
-            DF["Capacity_As"].min(),
-            DF["Capacity_As"].max(),
+        "data:propulsion:multirotor:battery:capacity:estimated": (
+            DF["Capacity_As"].min() / 1000,
+            DF["Capacity_As"].max() / 1000,
+        ),
+        "data:propulsion:fixedwing:battery:voltage:estimated": (
+            DF["Voltage_V"].min(),
+            DF["Voltage_V"].max(),
+        ),
+        "data:propulsion:fixedwing:battery:capacity:estimated": (
+            DF["Capacity_As"].min() / 1000,
+            DF["Capacity_As"].max() / 1000,
         ),
     },
 )
