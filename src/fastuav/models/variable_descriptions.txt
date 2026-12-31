@@ -497,6 +497,8 @@ data:aerodynamics:CD0:wing || Parasitic drag coefficient of wing
 data:aerodynamics:CD0:tail:horizontal || Parasitic drag coefficient of horizontal tail
 data:aerodynamics:CD0:tail:vertical || Parasitic drag coefficient of vertical tail
 data:aerodynamics:CDi:K || Induced drag coefficient constant
+data:aerodynamics:wing:cruise:transition:chord_ratio || Chord ratio at which the transition is forced on both surfaces of the wing (1.0: free)
+data:aerodynamics:horizontal_tail:cruise:transition:chord_ratio || Chord ratio at which the transition is forced on both surfaces of the horizontal tail (1.0: free)
 data:aerodynamics:CDi:e || Span efficiency factor
 data:aerodynamics:LD:max || Lift-to-drag ratio
 data:aerodynamics:CD0:stopped_propellers || Parasitic drag coefficient of stopped VTOL propellers

@@ -2,6 +2,20 @@
   <data>
     <aerodynamics>
       <CLmax is_input="True">1.2<!--Max. lift coefficient--></CLmax>
+      <horizontal_tail>
+        <cruise>
+          <transition>
+            <chord_ratio is_input="True">0.85<!--Chord ratio at which the transition is forced on both surfaces, here the hinge of the flaps (1.0: free)--></chord_ratio>
+          </transition>
+        </cruise>
+      </horizontal_tail>
+      <wing>
+        <cruise>
+          <transition>
+            <chord_ratio is_input="True">0.85<!--Chord ratio at which the transition is forced on both surfaces, here the hinge of the flaps (1.0: free)--></chord_ratio>
+          </transition>
+        </cruise>
+      </wing>
     </aerodynamics>
     <geometry>
       <flap>
