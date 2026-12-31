@@ -668,18 +668,18 @@
           </diameter>
           <Cp>
             <dynamic>
-              <polynomial is_input="True">[0.0044, 0.08432, -0.03854, 0.0, -0.03864, 0.0, -0.08185, 0.0, 0.12568, 0.0, 0.2071, 1.03642]<!--Polynomial function coef. for propeller Cp (non-static conditions)--></polynomial>
+              <polynomial is_input="True">[-0.00338, 0.05989, 0.0, 0.0, 0.0, -0.11523, 0.0, 0.07064, 0.03036, 0.0, 0.13971, 1.11904]<!--Polynomial function coef. for propeller Cp (non-static conditions)--></polynomial>
             </dynamic>
             <static>
-              <polynomial is_input="True">[-0.00148, 0.0972]<!--Polynomial function coef. for propeller Cp (static conditions)--></polynomial>
+              <polynomial is_input="True">[-0.00428, 0.06619, -0.00204]<!--Polynomial function coef. for propeller Cp (static conditions)--></polynomial>
             </static>
           </Cp>
           <Ct>
             <dynamic>
-              <polynomial is_input="True">[0.09613, 0.0, 0.0, 0.0, -0.26688, 0.0, 0.0, 0.37102, 0.0, -0.1524, 0.21272, 1.0004]<!--Polynomial function coef. for propeller Ct (non-static conditions)--></polynomial>
+              <polynomial is_input="True">[0.01991, 0.1297, 0.03514, -0.07615, -0.12662, -0.10732, 0.03403, 0.09121, 0.09351, -0.06324, 0.11252, 1.04517]<!--Polynomial function coef. for propeller Ct (non-static conditions)--></polynomial>
             </dynamic>
             <static>
-              <polynomial is_input="True">[0.0427, 0.144]<!--Polynomial function coef. for propeller Ct (static conditions)--></polynomial>
+              <polynomial is_input="True">[0.00418, 0.20959, -0.0999]<!--Polynomial function coef. for propeller Ct (static conditions)--></polynomial>
             </static>
           </Ct>
           <ND>
@@ -765,18 +765,18 @@
           </diameter>
           <Cp>
             <dynamic>
-              <polynomial is_input="True">[0.01813, -0.06218, 0.35712, -0.23774, 0.00343, -0.1235, 0.0, 0.07549, 0.0, 0.0, 0.286, 0.993]<!--Polynomial function coef. for propeller Cp (non-static conditions)--></polynomial>
+              <polynomial is_input="True">[0.00445, 0.0, 0.20391, -0.09992, 0.0, -0.07979, -0.03496, 0.03208, 0.0, 0.0, 0.19909, 1.04071]<!--Polynomial function coef. for propeller Cp (non-static conditions)--></polynomial>
             </dynamic>
             <static>
-              <polynomial is_input="True">[-0.00148, 0.0972]<!--Polynomial function coef. for propeller Cp (static conditions)--></polynomial>
+              <polynomial is_input="True">[-0.01562, 0.12149, -0.00915]<!--Polynomial function coef. for propeller Cp (static conditions)--></polynomial>
             </static>
           </Cp>
           <Ct>
             <dynamic>
-              <polynomial is_input="True">[0.02791, 0.11867, 0.27334, -0.28852, -0.06543, -0.23504, 0.02104, 0.0, 0.0, 0.18677, 0.197, 1.094]<!--Polynomial function coef. for propeller Ct (non-static conditions)--></polynomial>
+              <polynomial is_input="True">[0.0635, -0.25892, 1.29364, -1.14068, -0.04722, -0.1124, 0.10326, -0.37101, 0.65637, -0.25497, 0.12902, 1.01748]<!--Polynomial function coef. for propeller Ct (non-static conditions)--></polynomial>
             </dynamic>
             <static>
-              <polynomial is_input="True">[0.0427, 0.144]<!--Polynomial function coef. for propeller Ct (static conditions)--></polynomial>
+              <polynomial is_input="True">[-0.02764, 0.38713, -0.2051]<!--Polynomial function coef. for propeller Ct (static conditions)--></polynomial>
             </static>
           </Ct>
           <ND>

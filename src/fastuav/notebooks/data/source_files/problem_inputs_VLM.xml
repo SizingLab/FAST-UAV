@@ -822,18 +822,18 @@
           </diameter>
           <Cp>
             <dynamic>
-              <polynomial is_input="True">[0.0044, 0.08432, -0.03854, 0.0, -0.03864, 0.0, -0.08185, 0.0, 0.12568, 0.0, 0.2071, 1.03642]</polynomial>
+              <polynomial is_input="True">[-0.00338, 0.05989, 0.0, 0.0, 0.0, -0.11523, 0.0, 0.07064, 0.03036, 0.0, 0.13971, 1.11904]</polynomial>
             </dynamic>
             <static>
-              <polynomial is_input="True">[-0.00148, 0.0972]</polynomial>
+              <polynomial is_input="True">[-0.00428, 0.06619, -0.00204]</polynomial>
             </static>
           </Cp>
           <Ct>
             <dynamic>
-              <polynomial is_input="True">[0.09613, 0.0, 0.0, 0.0, -0.26688, 0.0, 0.0, 0.37102, 0.0, -0.1524, 0.21272, 1.0004]</polynomial>
+              <polynomial is_input="True">[0.01991, 0.1297, 0.03514, -0.07615, -0.12662, -0.10732, 0.03403, 0.09121, 0.09351, -0.06324, 0.11252, 1.04517]</polynomial>
             </dynamic>
             <static>
-              <polynomial is_input="True">[0.0427, 0.144]</polynomial>
+              <polynomial is_input="True">[0.00418, 0.20959, -0.0999]</polynomial>
             </static>
           </Ct>
           <ND>
