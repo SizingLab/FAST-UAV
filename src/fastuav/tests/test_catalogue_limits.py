@@ -35,6 +35,13 @@ def _check_limits(problem, variable, name):
         assert [r.status for r in records if r.variable_name == variable] == [status]
 
 
+def test_the_limits_come_from_the_non_dominated_catalogues():
+    """The other tests read the same tables as the models, they would not notice another file."""
+    assert MOTORS["Kv_SI"].min() == pytest.approx(15.708, rel=1e-4)
+    assert ESCS["Pmax_W"].max() == pytest.approx(11396.0)
+    assert BATTERIES["Capacity_As"].max() == pytest.approx(489600.0)
+
+
 @pytest.fixture(scope="module")
 def hybrid_problem(tmp_path_factory):
     """The hybrid holds both propulsion families."""
