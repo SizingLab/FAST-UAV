@@ -28,6 +28,7 @@ _LOGGER = logging.getLogger(__name__)
 
 DEFAULT_WING_AIRFOIL = "naca23012.af"
 DEFAULT_HTP_AIRFOIL = "naca0012.af"
+DEFAULT_VTP_AIRFOIL = "naca0012.af"
 
 
 class ComputeAeroVLM(om.Group):
@@ -40,6 +41,9 @@ class ComputeAeroVLM(om.Group):
         )
         self.options.declare(
             "htp_airfoil_file", default=DEFAULT_HTP_AIRFOIL, types=str, allow_none=True
+        )
+        self.options.declare(
+            "vtp_airfoil_file", default=DEFAULT_VTP_AIRFOIL, types=str, allow_none=True
         )
         self.options.declare("input_angle_of_attack", default=DEFAULT_INPUT_AOA, types=float)
         self.options.declare("use_neuralfoil", default=True, types=bool)
@@ -60,6 +64,11 @@ class ComputeAeroVLM(om.Group):
         # Selects the tool for airfoil analysis: uses NeuralFoil if 'use_neuralfoil' is True;
         # otherwise, uses Xfoil, which has to be installed on the machine
         airfoil_polar = NeuralfoilPolar if self.options["use_neuralfoil"] else XfoilPolar
+        if not self.options["use_neuralfoil"]:
+            _LOGGER.warning(
+                "The XFOIL polars are for analysis only: they round the Reynolds number, so that "
+                "an optimiser does not see its effect on the drag. Their transition is free."
+            )
         if self.options["low_speed_aero"]:
             self.add_subsystem(
                 "wing_polar_ls",
@@ -91,6 +100,10 @@ class ComputeAeroVLM(om.Group):
                     activate_negative_angle=True,
                 ),
                 promotes_inputs=self._transition("wing"),
+                promotes_outputs=[
+                    ("CL", "data:aerodynamics:wing:cruise:CL"),
+                    ("CD", "data:aerodynamics:wing:cruise:CD"),
+                ],
             )
             self.add_subsystem(
                 "htp_polar_hs",
@@ -101,6 +114,24 @@ class ComputeAeroVLM(om.Group):
                     activate_negative_angle=True,
                 ),
                 promotes_inputs=self._transition("horizontal_tail"),
+                promotes_outputs=[
+                    ("CL", "data:aerodynamics:horizontal_tail:cruise:CL"),
+                    ("CD", "data:aerodynamics:horizontal_tail:cruise:CD"),
+                ],
+            )
+            self.add_subsystem(
+                "vtp_polar_hs",
+                airfoil_polar(
+                    airfoil_folder_path=self.options["airfoil_folder_path"],
+                    airfoil_file=self.options["vtp_airfoil_file"],
+                    alpha_end=20.0,
+                    activate_negative_angle=True,
+                ),
+                promotes_inputs=self._transition("vertical_tail"),
+                promotes_outputs=[
+                    ("CL", "data:aerodynamics:vertical_tail:cruise:CL"),
+                    ("CD", "data:aerodynamics:vertical_tail:cruise:CD"),
+                ],
             )
         self.add_subsystem(
             "aero_vlm",
@@ -142,7 +173,6 @@ class ComputeAeroVLM(om.Group):
                 "data:aerodynamics:wing:cruise:reynolds",
                 "wing_polar_hs.reynolds",
             )
-            self.connect("wing_polar_hs.CL", "data:aerodynamics:wing:cruise:CL")
             self.connect("wing_polar_hs.CDp", "data:aerodynamics:wing:cruise:CDp")
             self.connect("data:aerodynamics:cruise:mach", "htp_polar_hs.mach")
             self.connect(
@@ -150,12 +180,13 @@ class ComputeAeroVLM(om.Group):
                 "htp_polar_hs.reynolds",
             )
             self.connect(
-                "htp_polar_hs.CL",
-                "data:aerodynamics:horizontal_tail:cruise:CL",
-            )
-            self.connect(
                 "htp_polar_hs.CDp",
                 "data:aerodynamics:horizontal_tail:cruise:CDp",
+            )
+            self.connect("data:aerodynamics:cruise:mach", "vtp_polar_hs.mach")
+            self.connect(
+                "data:aerodynamics:vertical_tail:cruise:reynolds",
+                "vtp_polar_hs.reynolds",
             )
 
     def _transition(self, surface):
@@ -176,9 +207,11 @@ class ComputeLocalReynolds(om.ExplicitComponent):
         self.add_input("data:aerodynamics:%s:unit_reynolds" % regime, val=np.nan, units="m**-1")
         self.add_input("data:geometry:wing:MAC:length", val=np.nan, units="m")
         self.add_input("data:geometry:tail:horizontal:MAC:length", val=np.nan, units="m")
+        self.add_input("data:geometry:tail:vertical:MAC:length", val=np.nan, units="m")
 
         self.add_output("data:aerodynamics:wing:%s:reynolds" % regime)
         self.add_output("data:aerodynamics:horizontal_tail:%s:reynolds" % regime)
+        self.add_output("data:aerodynamics:vertical_tail:%s:reynolds" % regime)
 
     def setup_partials(self):
         # Each Reynolds number only depends on the unit Reynolds and on its own chord.
@@ -194,6 +227,11 @@ class ComputeLocalReynolds(om.ExplicitComponent):
             [unit_reynolds, "data:geometry:tail:horizontal:MAC:length"],
             method="exact",
         )
+        self.declare_partials(
+            "data:aerodynamics:vertical_tail:%s:reynolds" % regime,
+            [unit_reynolds, "data:geometry:tail:vertical:MAC:length"],
+            method="exact",
+        )
 
     def compute(self, inputs, outputs, discrete_inputs=None, discrete_outputs=None):
         regime = "low_speed" if self.options["low_speed_aero"] else "cruise"
@@ -205,6 +243,9 @@ class ComputeLocalReynolds(om.ExplicitComponent):
         outputs["data:aerodynamics:horizontal_tail:%s:reynolds" % regime] = (
             Re_unit * inputs["data:geometry:tail:horizontal:MAC:length"]
         )
+        outputs["data:aerodynamics:vertical_tail:%s:reynolds" % regime] = (
+            Re_unit * inputs["data:geometry:tail:vertical:MAC:length"]
+        )
 
     def compute_partials(self, inputs, partials, discrete_inputs=None):
         regime = "low_speed" if self.options["low_speed_aero"] else "cruise"
@@ -212,6 +253,7 @@ class ComputeLocalReynolds(om.ExplicitComponent):
         Re_unit = inputs[unit_reynolds]
         c_MAC_w = inputs["data:geometry:wing:MAC:length"]
         c_MAC_ht = inputs["data:geometry:tail:horizontal:MAC:length"]
+        c_MAC_vt = inputs["data:geometry:tail:vertical:MAC:length"]
 
         # Wing Reynolds: Re_w = Re_unit * c_MAC_w
         out_w = "data:aerodynamics:wing:%s:reynolds" % regime
@@ -222,6 +264,11 @@ class ComputeLocalReynolds(om.ExplicitComponent):
         out_ht = "data:aerodynamics:horizontal_tail:%s:reynolds" % regime
         partials[out_ht, unit_reynolds] = c_MAC_ht
         partials[out_ht, "data:geometry:tail:horizontal:MAC:length"] = Re_unit
+
+        # Vertical tail Reynolds: Re_vt = Re_unit * c_MAC_vt
+        out_vt = "data:aerodynamics:vertical_tail:%s:reynolds" % regime
+        partials[out_vt, unit_reynolds] = c_MAC_vt
+        partials[out_vt, "data:geometry:tail:vertical:MAC:length"] = Re_unit
 
 
 class _ComputeAeroVLM(VLMSimpleGeometry):
