@@ -91,7 +91,8 @@ def main():
 
             powers = ranked_powers(df, output, ["beta", "J"], 3)
             errors = [left_out_error(powers[:n], df, output, scored) for n in range(1, 11)]
-            # Fewest terms within 5 % of the lowest error
+            # Fewest terms within 5 % of the lowest error. For the fixed-wing Cp, all ten terms fit as well
+            # but are further from the APC files at the speeds flown (16 m/s, pitch of 0.7 and above)
             n = next(i for i, e in enumerate(errors, 1) if e <= 1.05 * min(errors))
             coeff = fit(powers[:n], df, output)
             line = zero_advance_ratio(powers[:n], coeff, sorted(df.beta.unique()))
