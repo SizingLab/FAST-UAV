@@ -69,7 +69,7 @@ class ComputeAeroVLM(om.Group):
                     alpha_end=20.0,
                     activate_negative_angle=True,
                 ),
-                promotes=[],
+                promotes_inputs=self._transition("wing"),
             )
             self.add_subsystem(
                 "htp_polar_ls",
@@ -79,7 +79,7 @@ class ComputeAeroVLM(om.Group):
                     alpha_end=20.0,
                     activate_negative_angle=True,
                 ),
-                promotes=[],
+                promotes_inputs=self._transition("horizontal_tail"),
             )
         else:
             self.add_subsystem(
@@ -90,7 +90,7 @@ class ComputeAeroVLM(om.Group):
                     alpha_end=20.0,
                     activate_negative_angle=True,
                 ),
-                promotes=[],
+                promotes_inputs=self._transition("wing"),
             )
             self.add_subsystem(
                 "htp_polar_hs",
@@ -100,7 +100,7 @@ class ComputeAeroVLM(om.Group):
                     alpha_end=20.0,
                     activate_negative_angle=True,
                 ),
-                promotes=[],
+                promotes_inputs=self._transition("horizontal_tail"),
             )
         self.add_subsystem(
             "aero_vlm",
@@ -157,6 +157,14 @@ class ComputeAeroVLM(om.Group):
                 "htp_polar_hs.CDp",
                 "data:aerodynamics:horizontal_tail:cruise:CDp",
             )
+
+    def _transition(self, surface):
+        """Transition input of a polar under its aircraft-level name. XFOIL has none."""
+        if not self.options["use_neuralfoil"]:
+            return []
+        regime = "low_speed" if self.options["low_speed_aero"] else "cruise"
+        name = "data:aerodynamics:%s:%s:transition:chord_ratio" % (surface, regime)
+        return [("transition", name)]
 
 
 class ComputeLocalReynolds(om.ExplicitComponent):

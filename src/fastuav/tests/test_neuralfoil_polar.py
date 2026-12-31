@@ -10,12 +10,13 @@ from fastuav.models.aerodynamics.constants import POLAR_POINT_COUNT
 from fastuav.models.aerodynamics.external.neuralfoil.neuralfoil_polar import NeuralfoilPolar
 
 
-def _polar(mach, **options):
+def _polar(mach, transition=1.0, **options):
     problem = om.Problem(reports=False)
     problem.model.add_subsystem("polar", NeuralfoilPolar(**options), promotes=["*"])
     problem.setup()
     problem.set_val("mach", mach)
     problem.set_val("reynolds", 4.0e5)
+    problem.set_val("transition", transition)
     problem.run_model()
     return problem
 
@@ -35,6 +36,15 @@ def test_published_lift_has_the_mach_correction():
     fast = _polar(0.3, **options).get_val("CL")
 
     assert np.max(np.abs(fast - slow)) > 0.01
+
+
+def test_early_transition_raises_the_drag():
+    options = {"airfoil_file": "naca23012.af", "alpha_end": 10.0}
+    free = _polar(0.05, **options).get_val("CD")
+    tripped = _polar(0.05, transition=0.05, **options).get_val("CD")
+
+    # The first 20 points go from 0 to 9.5 degrees, the rest of the vector is empty.
+    assert np.all(tripped[:20] > free[:20])
 
 
 def test_cambered_lower_surface_stays_whole(tmp_path):
