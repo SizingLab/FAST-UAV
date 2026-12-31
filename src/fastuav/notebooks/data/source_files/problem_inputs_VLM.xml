@@ -92,7 +92,7 @@
         <span units="m" is_input="False">1.654318538798127</span>
         <surface units="m**2" is_input="False">0.3473335538133113</surface>
         <sweep_25 units="deg" is_input="True">0.0</sweep_25>
-        <tc is_input="True">0.15</tc>
+        <tc is_input="True">0.12</tc>
         <twist units="rad" is_input="True">0.0</twist>
         <MAC>
           <length units="m" is_input="False">0.21498839210036924</length>
