@@ -161,6 +161,6 @@ class FigureOfMerit(om.ExplicitComponent):
             beta, ct_model=ct_model, cp_model=cp_model
         )
 
-        FoM = c_t ** (3 / 2) / c_p
+        FoM = np.sqrt(2 / np.pi) * c_t ** (3 / 2) / c_p
 
         outputs["data:propulsion:propeller:FoM:estimated"] = FoM
