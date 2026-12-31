@@ -161,8 +161,8 @@ analytic model keeps 3.0: do not compare its wing mass with theirs.
   Do not compare numbers of stiffeners at a single `n_span`.
 - The buckling of the caps as isolated columns drives the mass of the wingbox, and most of
   its fall with the number of ribs. It is probably conservative: the skin and the web hold
-  the caps between two ribs. Without it, the wing of the example goes from 2212 to 1932 g,
-  its aspect ratio from 15.4 to 20 (upper bound) and the endurance from 185 to 212 min.
+  the caps between two ribs. Without it, the wing of the example goes from 2279 to 1982 g,
+  its aspect ratio from 15.0 to 19.7 and the endurance from 203 to 235 min.
   `data:structures:wing:spar:cap_fixity` scales the critical stress of the caps: 1 by
   default, for caps pinned at the ribs, up to 4 to stand for that support (as much as twice
   the ribs, for the caps only). It is an assumption to state with a result, not a design

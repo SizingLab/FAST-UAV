@@ -38,7 +38,7 @@
       <wing>
         <dihedral units="rad" is_input="True">0.0</dihedral>
         <sweep_25 units="deg" is_input="True">0.0</sweep_25>
-        <tc is_input="True">0.15<!--Thickness-to-chord ratio of wing--></tc>
+        <tc is_input="True">0.12<!--Thickness-to-chord ratio of wing--></tc>
         <twist units="rad" is_input="True">0.0<!--Negative twist means tip AOA is smaller than root--></twist>
         <kink>
           <span_ratio is_input="True">0.0</span_ratio>
