@@ -11,6 +11,8 @@
 #  You should have received a copy of the GNU General Public License
 #  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import numpy as np
+
 # Discretization
 POLAR_POINT_COUNT = 150
 SPAN_MESH_POINT = 50
@@ -22,6 +24,9 @@ DEFAULT_INPUT_AOA = 10.0  # only one value given since calculation is done by de
 DEFAULT_2D_CL_MAX = 1.9
 DEFAULT_2D_CL_MIN = -1.7
 _DEFAULT_AIRFOIL_FILE = "naca23012.af"
+
+# Lift coefficients on which the profile drag of the wing is fitted
+PROFILE_DRAG_FIT_LIFT = np.linspace(0.0, 1.0, 21)
 
 OPTION_ALPHA_START = "alpha_start"
 OPTION_ALPHA_END = "alpha_end"

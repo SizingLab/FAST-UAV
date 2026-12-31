@@ -9,11 +9,17 @@ from stdatm import AtmosphereWithPartials
 
 from fastuav.constants import FW_PROPULSION
 from fastuav.models.aerodynamics.external.vlm import ComputeAeroVLM
+from fastuav.models.geometry.profiles.get_profile import get_profile
 from fastuav.utils.uncertainty import (
     add_subsystem_with_deviation,
 )
 
-from .constants import DEFAULT_INPUT_AOA
+from .constants import (
+    DEFAULT_INPUT_AOA,
+    POLAR_POINT_COUNT,
+    PROFILE_DRAG_FIT_LIFT,
+    _DEFAULT_AIRFOIL_FILE,
+)
 
 
 class AirframeAerodynamicsModel:
@@ -59,6 +65,40 @@ class AirframeAerodynamicsModel:
         dcf_dnu = dcf_dlog10re * dlog10re_dre * dre_dnu
 
         return {"dV": dcf_dV, "dL": dcf_dL, "dnu": dcf_dnu}
+
+    @staticmethod
+    def profile_drag(polar_CL, polar_CD, CL):
+        """
+        Profile drag coefficients read in the polar of an airfoil at the lift coefficients CL,
+        with their partials wrt (polar_CL, polar_CD), one row per lift coefficient.
+
+        From zero lift to the maximum lift, only the points with more lift than all the previous
+        ones are kept, so that a small dip does not end the polar. Past the maximum lift the drag
+        stays at its last value.
+        """
+        top = np.argmax(polar_CL)
+        start = np.flatnonzero(polar_CL[:top] <= 0.0)[-1]
+        max_before = np.maximum.accumulate(polar_CL[start:top])
+        kept = start + 1 + np.flatnonzero(polar_CL[start + 1 : top + 1] > max_before)
+        branch = np.append(start, kept)
+
+        # Linear interpolation between the points i and j of the polar
+        segment = np.searchsorted(polar_CL[branch], CL, side="right") - 1
+        segment = np.minimum(segment, len(branch) - 2)
+        i, j = branch[segment], branch[segment + 1]
+        dCL, dCD = polar_CL[j] - polar_CL[i], polar_CD[j] - polar_CD[i]
+        ratio = np.minimum((CL - polar_CL[i]) / dCL, 1.0)
+        slope = np.where(CL < polar_CL[top], dCD / dCL, 0.0)
+
+        rows = np.arange(len(CL))
+        dCD_dpolar_CL = np.zeros((len(CL), len(polar_CL)))
+        dCD_dpolar_CL[rows, i] = slope * (ratio - 1)
+        dCD_dpolar_CL[rows, j] = -slope * ratio
+        dCD_dpolar_CD = np.zeros((len(CL), len(polar_CD)))
+        dCD_dpolar_CD[rows, i] = 1 - ratio
+        dCD_dpolar_CD[rows, j] = ratio
+
+        return polar_CD[i] + ratio * dCD, dCD_dpolar_CL, dCD_dpolar_CD
 
 
 @oad.RegisterOpenMDAOSystem("fastuav.aerodynamics.fixedwing")
@@ -115,24 +155,28 @@ class AerodynamicsHighSpeed(om.Group):
                 airfoil_folder_path=self.options["airfoil_folder_path"],
                 wing_airfoil_file=self.options["wing_airfoil"],
                 htp_airfoil_file=self.options["htp_airfoil"],
+                vtp_airfoil_file=self.options["vtp_airfoil"],
                 input_angle_of_attack=self.options["input_angle_of_attack"],
                 use_neuralfoil=self.options["use_neuralfoil"],
             ),
             promotes=["*"],
         )
 
-        # Induced drag constant, published under the aircraft-level name expected by the
-        # sizing scenarios and the mission analysis.
-        self.add_subsystem("induced_drag_constant", InducedDragConstantVLM(), promotes=["*"])
-
-        # Parasitic drag calculations
+        # Parasitic drag calculations. The wing and the tails read the polar of their airfoil.
         parasitic_drag = self.add_subsystem("parasitic_drag", om.Group(), promotes=["*"])
-        parasitic_drag.add_subsystem("wing", WingParasiticDrag(), promotes=["*"])
         parasitic_drag.add_subsystem(
-            "horizontal_tail", TailParasiticDrag(tail="horizontal"), promotes=["*"]
+            "wing",
+            WingProfileDrag(
+                airfoil_folder_path=self.options["airfoil_folder_path"],
+                airfoil_file=self.options["wing_airfoil"],
+            ),
+            promotes=["*"],
         )
         parasitic_drag.add_subsystem(
-            "vertical_tail", TailParasiticDrag(tail="vertical"), promotes=["*"]
+            "horizontal_tail", TailProfileDrag(tail="horizontal"), promotes=["*"]
+        )
+        parasitic_drag.add_subsystem(
+            "vertical_tail", TailProfileDrag(tail="vertical"), promotes=["*"]
         )
         parasitic_drag.add_subsystem("fuselage", FuselageParasiticDrag(), promotes=["*"])
         add_subsystem_with_deviation(
@@ -141,7 +185,11 @@ class AerodynamicsHighSpeed(om.Group):
             ParasiticDrag(),
             uncertain_outputs={"data:aerodynamics:CD0": None},
         )
-        parasitic_drag.add_subsystem("constraint", ParasiticDragConstraintVLM(), promotes=["*"])
+
+        # Drag constant K of the aircraft, read by the sizing scenarios and the mission analysis.
+        self.add_subsystem("induced_drag_constant", InducedDragConstantVLM(), promotes=["*"])
+
+        self.add_subsystem("constraint", ParasiticDragConstraintVLM(), promotes=["*"])
 
 
 class ParasiticDrag(om.ExplicitComponent):
@@ -177,7 +225,7 @@ class ParasiticDragConstraintVLM(om.ExplicitComponent):
         self.add_input("optimization:variables:aerodynamics:CD0:guess", val=np.nan, units=None)
         self.add_input("data:aerodynamics:CD0", val=np.nan, units=None)
         self.add_input("optimization:variables:aerodynamics:CDi:K:guess", val=np.nan, units=None)
-        self.add_input("data:aerodynamics:wing:cruise:CDi:K", val=np.nan, units=None)
+        self.add_input("data:aerodynamics:CDi:K", val=np.nan, units=None)
         self.add_output("optimization:constraints:aerodynamics:CD0:consistency", units=None)
         self.add_output("optimization:constraints:aerodynamics:CDi:K:consistency", units=None)
 
@@ -192,7 +240,7 @@ class ParasiticDragConstraintVLM(om.ExplicitComponent):
             "optimization:constraints:aerodynamics:CDi:K:consistency",
             [
                 "optimization:variables:aerodynamics:CDi:K:guess",
-                "data:aerodynamics:wing:cruise:CDi:K",
+                "data:aerodynamics:CDi:K",
             ],
             method="exact",
         )
@@ -201,7 +249,7 @@ class ParasiticDragConstraintVLM(om.ExplicitComponent):
         CD_0_guess = inputs["optimization:variables:aerodynamics:CD0:guess"]
         k_CD_i_guess = inputs["optimization:variables:aerodynamics:CDi:K:guess"]
         CD_0_com = inputs["data:aerodynamics:CD0"]
-        k_CD_i = inputs["data:aerodynamics:wing:cruise:CDi:K"]
+        k_CD_i = inputs["data:aerodynamics:CDi:K"]
 
         CD0_cnstr = (CD_0_guess - CD_0_com) / CD_0_com
         k_cnstr = (k_CD_i_guess - k_CD_i) / k_CD_i
@@ -213,7 +261,7 @@ class ParasiticDragConstraintVLM(om.ExplicitComponent):
         CD_0_guess = inputs["optimization:variables:aerodynamics:CD0:guess"]
         CD_0_com = inputs["data:aerodynamics:CD0"]
         k_CD_i_guess = inputs["optimization:variables:aerodynamics:CDi:K:guess"]
-        k_CD_i = inputs["data:aerodynamics:wing:cruise:CDi:K"]
+        k_CD_i = inputs["data:aerodynamics:CDi:K"]
 
         partials[
             "optimization:constraints:aerodynamics:CD0:consistency",
@@ -228,7 +276,7 @@ class ParasiticDragConstraintVLM(om.ExplicitComponent):
         ] = 1 / k_CD_i
         partials[
             "optimization:constraints:aerodynamics:CDi:K:consistency",
-            "data:aerodynamics:wing:cruise:CDi:K",
+            "data:aerodynamics:CDi:K",
         ] = -k_CD_i_guess / k_CD_i**2
 
 
@@ -495,6 +543,120 @@ class TailParasiticDrag(om.ExplicitComponent):
         partials[out, "mission:sizing:dISA"] = (
             (dcf["dnu"] * dnu_ddISA * ff_tail + cf_tail * dff_ddISA) * 2 * S_t / S_ref
         )
+
+
+class WingProfileDrag(om.ExplicitComponent):
+    """
+    Computes the profile drag of the wing from the polar of its airfoil at cruise conditions.
+
+    The parabola CD0 + K * CL**2 is fitted on the polar, to keep the drag polar of the aircraft in
+    the same form. CD0 replaces the flat plate and K adds to the constant of the VLM, which is
+    inviscid. Both are constants of the fit, not the drag at zero lift nor an induced drag.
+    """
+
+    def initialize(self):
+        self.options.declare("airfoil_folder_path", default=None, types=str, allow_none=True)
+        self.options.declare("airfoil_file", default=_DEFAULT_AIRFOIL_FILE, types=str)
+
+    def setup(self):
+        self.add_input("data:aerodynamics:wing:cruise:CL", val=np.nan, shape=POLAR_POINT_COUNT)
+        self.add_input("data:aerodynamics:wing:cruise:CD", val=np.nan, shape=POLAR_POINT_COUNT)
+        self.add_input("data:geometry:wing:tc", val=0.15, units=None)
+        self.add_output("data:aerodynamics:CD0:wing", units=None, lower=0.0)
+        self.add_output("data:aerodynamics:wing:cruise:CD_profile:K", units=None)
+
+        # Least squares: the rows of this matrix give CD0 and K from the drag at the fitted points
+        parabola = np.column_stack([np.ones_like(PROFILE_DRAG_FIT_LIFT), PROFILE_DRAG_FIT_LIFT**2])
+        self._fit = np.linalg.pinv(parabola)
+
+    def setup_partials(self):
+        self.declare_partials(
+            "*",
+            ["data:aerodynamics:wing:cruise:CL", "data:aerodynamics:wing:cruise:CD"],
+            method="exact",
+        )
+
+    def compute(self, inputs, outputs):
+        # Warns if the airfoil does not have the thickness ratio used by the rest of the sizing:
+        # the drag would not follow it.
+        get_profile(
+            airfoil_folder_path=self.options["airfoil_folder_path"],
+            file_name=self.options["airfoil_file"],
+            thickness_ratio=inputs["data:geometry:wing:tc"].item(),
+        )
+
+        CD, _, _ = AirframeAerodynamicsModel.profile_drag(
+            inputs["data:aerodynamics:wing:cruise:CL"],
+            inputs["data:aerodynamics:wing:cruise:CD"],
+            PROFILE_DRAG_FIT_LIFT,
+        )
+        CD_0_wing, K_profile = self._fit @ CD
+
+        outputs["data:aerodynamics:CD0:wing"] = CD_0_wing
+        outputs["data:aerodynamics:wing:cruise:CD_profile:K"] = K_profile
+
+    def compute_partials(self, inputs, partials, discrete_inputs=None):
+        _, dCD_dpolar_CL, dCD_dpolar_CD = AirframeAerodynamicsModel.profile_drag(
+            inputs["data:aerodynamics:wing:cruise:CL"],
+            inputs["data:aerodynamics:wing:cruise:CD"],
+            PROFILE_DRAG_FIT_LIFT,
+        )
+
+        for row, out in enumerate(
+            ["data:aerodynamics:CD0:wing", "data:aerodynamics:wing:cruise:CD_profile:K"]
+        ):
+            partials[out, "data:aerodynamics:wing:cruise:CL"] = self._fit[row] @ dCD_dpolar_CL
+            partials[out, "data:aerodynamics:wing:cruise:CD"] = self._fit[row] @ dCD_dpolar_CD
+
+
+class TailProfileDrag(om.ExplicitComponent):
+    """
+    Computes the profile drag of the tails at zero lift from the polar of their airfoil at cruise
+    conditions
+    """
+
+    def initialize(self):
+        self.options.declare("tail", default=None, values=["horizontal", "vertical"])
+
+    def setup(self):
+        tail = self.options["tail"]
+        polar = "data:aerodynamics:%s_tail:cruise:" % tail
+        self.add_input(polar + "CL", val=np.nan, shape=POLAR_POINT_COUNT)
+        self.add_input(polar + "CD", val=np.nan, shape=POLAR_POINT_COUNT)
+        self.add_input("data:geometry:tail:%s:surface" % tail, val=np.nan, units="m**2")
+        self.add_input("data:geometry:wing:surface", val=np.nan, units="m**2")
+        self.add_output("data:aerodynamics:CD0:tail:%s" % tail, units=None, lower=0.0)
+
+    def setup_partials(self):
+        self.declare_partials("*", "*", method="exact")
+
+    def compute(self, inputs, outputs):
+        tail = self.options["tail"]
+        polar = "data:aerodynamics:%s_tail:cruise:" % tail
+        S_t = inputs["data:geometry:tail:%s:surface" % tail]
+        S_ref = inputs["data:geometry:wing:surface"]
+
+        CD, _, _ = AirframeAerodynamicsModel.profile_drag(
+            inputs[polar + "CL"], inputs[polar + "CD"], np.zeros(1)
+        )
+
+        outputs["data:aerodynamics:CD0:tail:%s" % tail] = CD * S_t / S_ref
+
+    def compute_partials(self, inputs, partials, discrete_inputs=None):
+        tail = self.options["tail"]
+        polar = "data:aerodynamics:%s_tail:cruise:" % tail
+        S_t = inputs["data:geometry:tail:%s:surface" % tail]
+        S_ref = inputs["data:geometry:wing:surface"]
+
+        CD, dCD_dpolar_CL, dCD_dpolar_CD = AirframeAerodynamicsModel.profile_drag(
+            inputs[polar + "CL"], inputs[polar + "CD"], np.zeros(1)
+        )
+
+        out = "data:aerodynamics:CD0:tail:%s" % tail
+        partials[out, polar + "CL"] = dCD_dpolar_CL * S_t / S_ref
+        partials[out, polar + "CD"] = dCD_dpolar_CD * S_t / S_ref
+        partials[out, "data:geometry:tail:%s:surface" % tail] = CD / S_ref
+        partials[out, "data:geometry:wing:surface"] = -CD * S_t / S_ref**2
 
 
 class FuselageParasiticDrag(om.ExplicitComponent):
@@ -764,20 +926,23 @@ class InducedDragConstant(om.ExplicitComponent):
 
 class InducedDragConstantVLM(om.ExplicitComponent):
     """
-    Induced drag constant from the VLM analysis.
+    Constant K of the ``CD = CD_0 + K * CL**2`` drag polar of the aircraft, read by the sizing
+    scenarios and the mission analysis.
 
-    The VLM publishes the wing induced drag coefficient as
-    ``data:aerodynamics:wing:cruise:CDi:K``, while the sizing scenarios and the mission
-    analysis consume the aircraft-level ``data:aerodynamics:CDi:K``. Both denote the same
-    quantity in the ``CD = CD_0 + K * CL**2`` drag polar, so the VLM value is passed through.
+    It adds the induced drag of the VLM, which is inviscid, and the part of the profile drag of
+    the wing that grows with the lift.
     """
 
     def setup(self):
         self.add_input("data:aerodynamics:wing:cruise:CDi:K", val=np.nan, units=None)
+        self.add_input("data:aerodynamics:wing:cruise:CD_profile:K", val=np.nan, units=None)
         self.add_output("data:aerodynamics:CDi:K", units=None, lower=0.0)
 
     def setup_partials(self):
         self.declare_partials("*", "*", val=1.0)
 
     def compute(self, inputs, outputs):
-        outputs["data:aerodynamics:CDi:K"] = inputs["data:aerodynamics:wing:cruise:CDi:K"]
+        outputs["data:aerodynamics:CDi:K"] = (
+            inputs["data:aerodynamics:wing:cruise:CDi:K"]
+            + inputs["data:aerodynamics:wing:cruise:CD_profile:K"]
+        )

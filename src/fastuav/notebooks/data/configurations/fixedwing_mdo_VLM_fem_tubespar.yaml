@@ -31,6 +31,9 @@ model:
         # compute_mach_interpolation: false
         # compute_slipstream: false
         use_neuralfoil: true
+        wing_airfoil: naca23012.af  # its thickness has to match data:geometry:wing:tc
+        htp_airfoil: naca0012.af
+        vtp_airfoil: naca0012.af
     structures:
         id: fastuav.structures_fem.fixedwing
         wing_model: "tube_spar_foam"  # "wingbox_shell" or "tube_spar_foam"
