@@ -158,6 +158,17 @@ def test_wing_fit_ends_at_the_stall_when_the_lift_comes_back_higher():
     assert problem.get_val(K_PROFILE) == pytest.approx(reference.get_val(K_PROFILE))
 
 
+@pytest.mark.parametrize("lift", [[], [0.1, 0.5, 0.9], [-0.9, -0.5, -0.1]])
+@pytest.mark.parametrize("surface", ["wing", "horizontal_tail", "vertical_tail"])
+def test_polar_without_zero_lift_is_refused(surface, lift):
+    """XFOIL drops the angles of attack where it does not converge."""
+    component = (
+        WingProfileDrag() if surface == "wing" else TailProfileDrag(tail=surface.split("_")[0])
+    )
+    with pytest.raises(ValueError, match="'drag'.*zero lift"):
+        _component(component, lift, np.full(len(lift), 0.01), surface)
+
+
 @pytest.mark.parametrize("tail", ["horizontal", "vertical"])
 def test_tail_drag_is_the_zero_lift_drag_on_the_wing_surface(tail):
     lift = np.linspace(-0.85, 1.15, 81)

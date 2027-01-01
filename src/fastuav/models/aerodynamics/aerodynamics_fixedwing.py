@@ -82,7 +82,13 @@ class AirframeAerodynamicsModel:
         stalled = np.flatnonzero((max_lift > 0.0) & (max_lift - polar_CL > STALL_LIFT_DROP))
         end = stalled[0] if len(stalled) else len(polar_CL)
         top = np.argmax(polar_CL[:end])
-        start = np.flatnonzero(polar_CL[:top] <= 0.0)[-1]
+        before_lift = np.flatnonzero(polar_CL[:top] <= 0.0)
+        if len(before_lift) == 0 or polar_CL[top] <= 0.0:
+            raise ValueError(
+                "the airfoil polar does not go through zero lift, its drag cannot be read. "
+                "XFOIL may have converged on too few angles of attack."
+            )
+        start = before_lift[-1]
         max_before = np.maximum.accumulate(polar_CL[start:top])
         kept = start + 1 + np.flatnonzero(polar_CL[start + 1 : top + 1] > max_before)
         branch = np.append(start, kept)
