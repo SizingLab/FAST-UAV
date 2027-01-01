@@ -28,6 +28,9 @@ _DEFAULT_AIRFOIL_FILE = "naca23012.af"
 # Lift coefficients on which the profile drag of the wing is fitted
 PROFILE_DRAG_FIT_LIFT = np.linspace(0.0, 1.0, 21)
 
+# Gap between the fitted parabola and the polar above which a warning is given
+PROFILE_DRAG_FIT_ERROR_MAX = 0.15
+
 # Fall of the lift coefficient below its maximum from which an airfoil is stalled
 STALL_LIFT_DROP = 0.05
 

@@ -5,6 +5,7 @@ Fixed Wing Aerodynamics (external)
 import fastoad.api as oad
 import numpy as np
 import openmdao.api as om
+from fastoad.openmdao.validity_checker import ValidityDomainChecker
 from stdatm import AtmosphereWithPartials
 
 from fastuav.constants import FW_PROPULSION
@@ -17,6 +18,7 @@ from fastuav.utils.uncertainty import (
 from .constants import (
     DEFAULT_INPUT_AOA,
     POLAR_POINT_COUNT,
+    PROFILE_DRAG_FIT_ERROR_MAX,
     PROFILE_DRAG_FIT_LIFT,
     STALL_LIFT_DROP,
     _DEFAULT_AIRFOIL_FILE,
@@ -556,6 +558,10 @@ class TailParasiticDrag(om.ExplicitComponent):
         )
 
 
+# The parabola has its lowest drag at zero lift: it is far from the polar of a cambered airfoil.
+@ValidityDomainChecker(
+    {"data:aerodynamics:wing:cruise:CD_profile:fit_error": (None, PROFILE_DRAG_FIT_ERROR_MAX)}
+)
 class WingProfileDrag(om.ExplicitComponent):
     """
     Computes the profile drag of the wing from the polar of its airfoil at cruise conditions.
@@ -575,10 +581,13 @@ class WingProfileDrag(om.ExplicitComponent):
         self.add_input("data:geometry:wing:tc", val=0.15, units=None)
         self.add_output("data:aerodynamics:CD0:wing", units=None, lower=0.0)
         self.add_output("data:aerodynamics:wing:cruise:CD_profile:K", units=None)
+        self.add_output("data:aerodynamics:wing:cruise:CD_profile:fit_error", units=None)
 
         # Least squares: the rows of this matrix give CD0 and K from the drag at the fitted points
-        parabola = np.column_stack([np.ones_like(PROFILE_DRAG_FIT_LIFT), PROFILE_DRAG_FIT_LIFT**2])
-        self._fit = np.linalg.pinv(parabola)
+        self._parabola = np.column_stack(
+            [np.ones_like(PROFILE_DRAG_FIT_LIFT), PROFILE_DRAG_FIT_LIFT**2]
+        )
+        self._fit = np.linalg.pinv(self._parabola)
 
     def setup_partials(self):
         self.declare_partials(
@@ -605,19 +614,31 @@ class WingProfileDrag(om.ExplicitComponent):
 
         outputs["data:aerodynamics:CD0:wing"] = CD_0_wing
         outputs["data:aerodynamics:wing:cruise:CD_profile:K"] = K_profile
+        outputs["data:aerodynamics:wing:cruise:CD_profile:fit_error"] = np.max(
+            np.abs(self._parabola @ [CD_0_wing, K_profile] / CD - 1)
+        )
 
     def compute_partials(self, inputs, partials, discrete_inputs=None):
-        _, dCD_dpolar_CL, dCD_dpolar_CD = AirframeAerodynamicsModel.profile_drag(
+        CD, dCD_dpolar_CL, dCD_dpolar_CD = AirframeAerodynamicsModel.profile_drag(
             inputs["data:aerodynamics:wing:cruise:CL"],
             inputs["data:aerodynamics:wing:cruise:CD"],
             PROFILE_DRAG_FIT_LIFT,
         )
 
-        for row, out in enumerate(
-            ["data:aerodynamics:CD0:wing", "data:aerodynamics:wing:cruise:CD_profile:K"]
-        ):
-            partials[out, "data:aerodynamics:wing:cruise:CL"] = self._fit[row] @ dCD_dpolar_CL
-            partials[out, "data:aerodynamics:wing:cruise:CD"] = self._fit[row] @ dCD_dpolar_CD
+        # The largest gap is the one of a single point of the fit
+        ratio = self._parabola @ self._fit @ CD / CD
+        worst = np.argmax(np.abs(ratio - 1))
+        dratio_dCD = self._parabola[worst] @ self._fit / CD[worst]
+        dratio_dCD[worst] -= ratio[worst] / CD[worst]
+
+        for out, dout_dCD in {
+            "data:aerodynamics:CD0:wing": self._fit[0],
+            "data:aerodynamics:wing:cruise:CD_profile:K": self._fit[1],
+            "data:aerodynamics:wing:cruise:CD_profile:fit_error": np.sign(ratio[worst] - 1)
+            * dratio_dCD,
+        }.items():
+            partials[out, "data:aerodynamics:wing:cruise:CL"] = dout_dCD @ dCD_dpolar_CL
+            partials[out, "data:aerodynamics:wing:cruise:CD"] = dout_dCD @ dCD_dpolar_CD
 
 
 class TailProfileDrag(om.ExplicitComponent):
