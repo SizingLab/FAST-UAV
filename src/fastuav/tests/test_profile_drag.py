@@ -19,6 +19,7 @@ from fastuav.models.aerodynamics.aerodynamics_fixedwing import (
     TailProfileDrag,
     WingProfileDrag,
 )
+from fastuav.models.aerodynamics.components import ComputeUnitReynolds
 from fastuav.models.aerodynamics.constants import POLAR_POINT_COUNT
 from fastuav.models.aerodynamics.external.neuralfoil.neuralfoil_polar import NeuralfoilPolar
 
@@ -31,6 +32,8 @@ K_PROFILE = "data:aerodynamics:wing:cruise:CD_profile:K"
 K_VLM = "data:aerodynamics:wing:cruise:CDi:K"
 K_TOTAL = "data:aerodynamics:CDi:K"
 SPEED = "mission:sizing:main_route:cruise:speed:fixedwing"
+ALTITUDE = "mission:sizing:main_route:cruise:altitude"
+TEMPERATURE = "mission:sizing:dISA"
 VTP_CHORD = "data:geometry:tail:vertical:MAC:length"
 VTP_SURFACE = "data:geometry:tail:vertical:surface"
 SURFACES = ("wing", "horizontal_tail", "vertical_tail")
@@ -170,6 +173,20 @@ def test_partials():
         assert_check_partials(data, atol=1e-7, rtol=1e-5)
 
 
+@pytest.mark.parametrize("altitude", [150.0, 12000.0])
+def test_partials_of_the_reynolds_number(altitude):
+    problem = om.Problem(reports=False)
+    problem.model.add_subsystem("reynolds", ComputeUnitReynolds(), promotes=["*"])
+    problem.setup()
+    problem.set_val(SPEED, 16.0, units="m/s")
+    problem.set_val(ALTITUDE, altitude, units="m")
+    problem.set_val(TEMPERATURE, 20.0, units="K")
+    problem.run_model()
+
+    data = problem.check_partials(out_stream=None, method="fd", form="central", step=1e-2)
+    assert_check_partials(data, atol=1e-2, rtol=1e-5)
+
+
 def test_aircraft_constant_adds_the_profile_drag_due_to_lift():
     problem = om.Problem(reports=False)
     problem.model.add_subsystem("constant", InducedDragConstantVLM(), promotes=["*"])
@@ -222,11 +239,11 @@ def test_fit_moves_smoothly_with_the_reynolds_number(airfoil):
 # Whole aerodynamics
 
 
-@pytest.mark.parametrize("transition", [1.0, 0.3])
-def test_drag_matches_neuralfoil_at_the_cruise_reynolds(transition):
-    problem = _aerodynamics(transition=transition)
+@pytest.mark.parametrize("transition, temperature", [(1.0, 0.0), (0.3, 20.0)])
+def test_drag_matches_neuralfoil_at_the_cruise_reynolds(transition, temperature):
+    problem = _aerodynamics(transition=transition, changes={TEMPERATURE: temperature})
 
-    atmosphere = AtmosphereWithPartials(150.0, 0.0, altitude_in_feet=False)
+    atmosphere = AtmosphereWithPartials(150.0, temperature, altitude_in_feet=False)
     unit_reynolds = 16.0 / atmosphere.kinematic_viscosity
     wing_surface = INPUTS["data:geometry:wing:surface"][0]
 
