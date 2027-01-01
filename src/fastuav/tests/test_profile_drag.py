@@ -9,6 +9,7 @@ import neuralfoil as nf
 import numpy as np
 import openmdao.api as om
 import pytest
+from fastoad.openmdao.validity_checker import ValidityDomainChecker, ValidityStatus
 from openmdao.utils.assert_utils import assert_check_partials
 from stdatm import AtmosphereWithPartials
 
@@ -29,6 +30,7 @@ WING_CL = "data:aerodynamics:wing:cruise:CL"
 WING_CD = "data:aerodynamics:wing:cruise:CD"
 CD0_WING = "data:aerodynamics:CD0:wing"
 K_PROFILE = "data:aerodynamics:wing:cruise:CD_profile:K"
+FIT_ERROR = "data:aerodynamics:wing:cruise:CD_profile:fit_error"
 K_VLM = "data:aerodynamics:wing:cruise:CDi:K"
 K_TOTAL = "data:aerodynamics:CDi:K"
 SPEED = "mission:sizing:main_route:cruise:speed:fixedwing"
@@ -158,6 +160,23 @@ def test_wing_fit_ends_at_the_stall_when_the_lift_comes_back_higher():
     assert problem.get_val(K_PROFILE) == pytest.approx(reference.get_val(K_PROFILE))
 
 
+@pytest.mark.parametrize(
+    "lowest_drag_lift, status", [(0.0, ValidityStatus.OK), (0.5, ValidityStatus.TOO_HIGH)]
+)
+def test_polar_far_from_the_parabola_is_reported(lowest_drag_lift, status):
+    """The drag of a cambered airfoil is the lowest at some lift, the parabola has it at zero."""
+    lift = np.linspace(-0.5, 1.25, 141)
+    drag = 0.008 + 0.02 * (lift - lowest_drag_lift) ** 2
+    problem = _wing(lift, drag)
+
+    grid = np.linspace(0.0, 1.0, 21)
+    parabola = problem.get_val(CD0_WING) + problem.get_val(K_PROFILE) * grid**2
+    gap = np.abs(parabola / np.interp(grid, lift, drag) - 1).max()
+    assert problem.get_val(FIT_ERROR) == pytest.approx(gap, abs=1e-9)
+    records = ValidityDomainChecker.check_problem_variables(problem)
+    assert [r.status for r in records if r.variable_name == FIT_ERROR] == [status]
+
+
 @pytest.mark.parametrize("lift", [[], [0.1, 0.5, 0.9], [-0.9, -0.5, -0.1]])
 @pytest.mark.parametrize("surface", ["wing", "horizontal_tail", "vertical_tail"])
 def test_polar_without_zero_lift_is_refused(surface, lift):
@@ -279,6 +298,8 @@ def test_drag_matches_neuralfoil_at_the_cruise_reynolds(transition, temperature)
     k, cd0 = np.polyfit(grid**2, np.interp(grid, lift, drag), 1)
     assert problem.get_val(CD0_WING) == pytest.approx(cd0, rel=1e-2)
     assert problem.get_val(K_TOTAL) - problem.get_val(K_VLM) == pytest.approx(k, rel=1e-2)
+    records = ValidityDomainChecker.check_problem_variables(problem)
+    assert ValidityStatus.OK in [r.status for r in records if r.variable_name == FIT_ERROR]
 
     tails = {
         "horizontal": (INPUTS["data:geometry:tail:horizontal:MAC:length"][0], 0.0501),
