@@ -28,6 +28,9 @@ _DEFAULT_AIRFOIL_FILE = "naca23012.af"
 # Lift coefficients on which the profile drag of the wing is fitted
 PROFILE_DRAG_FIT_LIFT = np.linspace(0.0, 1.0, 21)
 
+# Fall of the lift coefficient below its maximum from which an airfoil is stalled
+STALL_LIFT_DROP = 0.05
+
 OPTION_ALPHA_START = "alpha_start"
 OPTION_ALPHA_END = "alpha_end"
 OPTION_COMP_NEG_AIR_SYM = "activate_negative_angle"
