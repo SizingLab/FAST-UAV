@@ -15,8 +15,18 @@
           <CL0 is_input="False">-0.003031010614185914</CL0>
           <induced_drag_coefficient is_input="False">0.5350869286191219</induced_drag_coefficient>
           <reynolds is_input="False">82579.7717175082</reynolds>
+          <transition>
+            <chord_ratio is_input="True">0.85</chord_ratio>
+          </transition>
         </cruise>
       </horizontal_tail>
+      <vertical_tail>
+        <cruise>
+          <transition>
+            <chord_ratio is_input="True">0.85</chord_ratio>
+          </transition>
+        </cruise>
+      </vertical_tail>
       <wing>
         <cruise>
           <CDp is_input="False">[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]</CDp>
@@ -26,6 +36,9 @@
           <CL_ref is_input="False">0.9043805845492411</CL_ref>
           <CM0_clean is_input="False">-0.005124341521553297</CM0_clean>
           <reynolds is_input="False">232723.38321141532</reynolds>
+          <transition>
+            <chord_ratio is_input="True">0.85</chord_ratio>
+          </transition>
           <CDi>
             <k is_input="False">0.06942363073884039</k>
           </CDi>
@@ -79,7 +92,7 @@
         <span units="m" is_input="False">1.654318538798127</span>
         <surface units="m**2" is_input="False">0.3473335538133113</surface>
         <sweep_25 units="deg" is_input="True">0.0</sweep_25>
-        <tc is_input="True">0.15</tc>
+        <tc is_input="True">0.12</tc>
         <twist units="rad" is_input="True">0.0</twist>
         <MAC>
           <length units="m" is_input="False">0.21498839210036924</length>

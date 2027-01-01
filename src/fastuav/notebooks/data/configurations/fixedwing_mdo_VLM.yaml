@@ -28,6 +28,9 @@ model:
         id: fastuav.aerodynamics.highspeed.legacy.fixedwing
         result_folder_path: ../../workdir/aero_results
         use_neuralfoil: true
+        wing_airfoil: naca23012.af  # its thickness has to match data:geometry:wing:tc
+        htp_airfoil: naca0012.af
+        vtp_airfoil: naca0012.af
     structures:
         id: fastuav.structures.fixedwing
         spar_model: "I_beam"  # "I_beam" or "pipe"

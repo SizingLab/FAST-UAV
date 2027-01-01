@@ -74,6 +74,12 @@ class NeuralfoilPolar(om.ExplicitComponent):
 
         self.add_input("reynolds", val=np.nan)
         self.add_input("mach", val=np.nan)
+        self.add_input(
+            "transition",
+            val=np.nan,
+            desc="Chord ratio at which the transition is forced on both surfaces, at the latest. "
+            "It is free with 1.0.",
+        )
 
         if multiple_aoa:
             self.add_output("alpha", shape=POLAR_POINT_COUNT, units="deg")
@@ -107,6 +113,7 @@ class NeuralfoilPolar(om.ExplicitComponent):
         # Get inputs and initialise outputs
         mach = inputs["mach"]
         reynolds = inputs["reynolds"]
+        transition = inputs["transition"].item()
 
         # Compressibility correction
         beta = np.sqrt(1.0 - mach**2.0)
@@ -129,7 +136,9 @@ class NeuralfoilPolar(om.ExplicitComponent):
                 ALPHA_STEP,
             )
         _LOGGER.info("Entering Neuralfoil computation")
-        results = nf.get_aero_from_dat_file(airfoil_path, alpha=alpha, Re=reynolds)
+        results = nf.get_aero_from_dat_file(
+            airfoil_path, alpha=alpha, Re=reynolds, xtr_upper=transition, xtr_lower=transition
+        )
         # Only apply for Cl and Cm based on the documentation of Neuralfoil
         cl = results["CL"] / (
             beta + mach**2.0 / beta * 0.5 * results["CL"] * (1.0 + 0.2 * mach**2.0)

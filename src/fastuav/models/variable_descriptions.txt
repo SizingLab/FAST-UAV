@@ -493,10 +493,17 @@ data:aerodynamics:CD0 || Parasitic drag coefficient of airframe (total)
 data:aerodynamics:CD0:fuselage || Parasitic drag coefficient of fuselage
 optimization:variables:aerodynamics:CD0:guess || Initial guess for parasitic drag coefficient of airframe
 optimization:constraints:aerodynamics:CD0:consistency || Constraint to ensure parasitic drag coefficient consistency
-data:aerodynamics:CD0:wing || Parasitic drag coefficient of wing
+data:aerodynamics:CD0:wing || Parasitic drag coefficient of wing (VLM: constant of the parabola fitted on the airfoil polar)
 data:aerodynamics:CD0:tail:horizontal || Parasitic drag coefficient of horizontal tail
 data:aerodynamics:CD0:tail:vertical || Parasitic drag coefficient of vertical tail
-data:aerodynamics:CDi:K || Induced drag coefficient constant
+data:aerodynamics:CDi:K || Constant K of the drag polar CD0 + K * CL**2 (induced drag; VLM: with the profile drag due to lift)
+data:aerodynamics:wing:cruise:CDi:K || Induced drag coefficient constant from the VLM (inviscid)
+data:aerodynamics:wing:cruise:CD_profile:K || Part of the constant K due to the profile drag of the wing, fitted on the airfoil polar
+data:aerodynamics:wing:cruise:CD_profile:fit_error || Largest gap between the fitted parabola and the airfoil polar of the wing, for lift coefficients from 0 to 1, over the drag of the polar
+data:aerodynamics:wing:cruise:transition:chord_ratio || Chord ratio at which the transition is forced on both surfaces of the wing (1.0: free)
+data:aerodynamics:horizontal_tail:cruise:transition:chord_ratio || Chord ratio at which the transition is forced on both surfaces of the horizontal tail (1.0: free)
+data:aerodynamics:vertical_tail:cruise:transition:chord_ratio || Chord ratio at which the transition is forced on both surfaces of the vertical tail (1.0: free)
+data:aerodynamics:vertical_tail:cruise:reynolds || Reynolds number of the vertical tail in cruise conditions
 data:aerodynamics:CDi:e || Span efficiency factor
 data:aerodynamics:LD:max || Lift-to-drag ratio
 data:aerodynamics:CD0:stopped_propellers || Parasitic drag coefficient of stopped VTOL propellers
