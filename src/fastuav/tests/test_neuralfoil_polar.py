@@ -10,12 +10,12 @@ from fastuav.models.aerodynamics.constants import POLAR_POINT_COUNT
 from fastuav.models.aerodynamics.external.neuralfoil.neuralfoil_polar import NeuralfoilPolar
 
 
-def _polar(mach, transition=1.0, **options):
+def _polar(mach, transition=1.0, reynolds=4.0e5, **options):
     problem = om.Problem(reports=False)
     problem.model.add_subsystem("polar", NeuralfoilPolar(**options), promotes=["*"])
     problem.setup()
     problem.set_val("mach", mach)
-    problem.set_val("reynolds", 4.0e5)
+    problem.set_val("reynolds", reynolds)
     problem.set_val("transition", transition)
     problem.run_model()
     return problem
@@ -36,6 +36,14 @@ def test_published_lift_has_the_mach_correction():
     fast = _polar(0.3, **options).get_val("CL")
 
     assert np.max(np.abs(fast - slow)) > 0.01
+
+
+def test_drag_follows_a_finite_difference_step_of_the_reynolds_number():
+    """A rounded Reynolds number would cancel the partials of the drag."""
+    options = {"airfoil_file": "naca23012.af", "alpha_end": 10.0}
+    drag = [_polar(0.05, reynolds=4.0e5 + step, **options).get_val("CD")[0] for step in (0.0, 0.4)]
+
+    assert drag[1] < drag[0]
 
 
 def test_early_transition_raises_the_drag():
