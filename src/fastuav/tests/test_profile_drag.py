@@ -144,6 +144,20 @@ def test_wing_drag_stays_at_its_last_value_past_the_maximum_lift():
     assert problem.get_val(K_PROFILE) == pytest.approx(k)
 
 
+def test_wing_fit_ends_at_the_stall_when_the_lift_comes_back_higher():
+    """At low Reynolds numbers the lift at 20 degrees exceeds the maximum before the stall."""
+    lift = np.linspace(-0.9, 0.8, 69)
+    drag = 0.008 + 0.007 * lift**2
+    reference = _wing(lift, drag)
+
+    problem = _wing(
+        np.concatenate([lift, [0.7, 0.6, 0.75, 0.9]]), np.concatenate([drag, [0.1, 0.15, 0.2, 0.3]])
+    )
+
+    assert problem.get_val(CD0_WING) == pytest.approx(reference.get_val(CD0_WING))
+    assert problem.get_val(K_PROFILE) == pytest.approx(reference.get_val(K_PROFILE))
+
+
 @pytest.mark.parametrize("tail", ["horizontal", "vertical"])
 def test_tail_drag_is_the_zero_lift_drag_on_the_wing_surface(tail):
     lift = np.linspace(-0.85, 1.15, 81)

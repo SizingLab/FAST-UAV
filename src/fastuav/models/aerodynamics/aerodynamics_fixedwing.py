@@ -18,6 +18,7 @@ from .constants import (
     DEFAULT_INPUT_AOA,
     POLAR_POINT_COUNT,
     PROFILE_DRAG_FIT_LIFT,
+    STALL_LIFT_DROP,
     _DEFAULT_AIRFOIL_FILE,
 )
 
@@ -73,10 +74,14 @@ class AirframeAerodynamicsModel:
         with their partials wrt (polar_CL, polar_CD), one row per lift coefficient.
 
         From zero lift to the maximum lift, only the points with more lift than all the previous
-        ones are kept, so that a small dip does not end the polar. Past the maximum lift the drag
-        stays at its last value.
+        ones are kept, so that a small dip does not end the polar. A larger fall is the stall: the
+        points after it are left out, even if the lift comes back higher at low Reynolds numbers.
+        Past the maximum lift the drag stays at its last value.
         """
-        top = np.argmax(polar_CL)
+        max_lift = np.maximum.accumulate(polar_CL)
+        stalled = np.flatnonzero((max_lift > 0.0) & (max_lift - polar_CL > STALL_LIFT_DROP))
+        end = stalled[0] if len(stalled) else len(polar_CL)
+        top = np.argmax(polar_CL[:end])
         start = np.flatnonzero(polar_CL[:top] <= 0.0)[-1]
         max_before = np.maximum.accumulate(polar_CL[start:top])
         kept = start + 1 + np.flatnonzero(polar_CL[start + 1 : top + 1] > max_before)
