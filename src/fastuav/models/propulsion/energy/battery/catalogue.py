@@ -27,6 +27,10 @@ PATH = pth.join(
 DF = pd.read_csv(PATH, sep=";")
 
 
+# No item of the catalogue fits outside this range: constrain the variable in the optimisation to stay inside.
+# The checker needs the promoted names: without the family for a component alone, with it in an aircraft.
+# It does not convert the limits of an aircraft: write them in the unit of the model that gives the variable,
+# here kA*s for the capacity.
 @ValidityDomainChecker(
     {
         "data:propulsion:battery:voltage:estimated": (
@@ -36,6 +40,22 @@ DF = pd.read_csv(PATH, sep=";")
         "data:propulsion:battery:capacity:estimated": (
             DF["Capacity_As"].min(),
             DF["Capacity_As"].max(),
+        ),
+        "data:propulsion:multirotor:battery:voltage:estimated": (
+            DF["Voltage_V"].min(),
+            DF["Voltage_V"].max(),
+        ),
+        "data:propulsion:multirotor:battery:capacity:estimated": (
+            DF["Capacity_As"].min() / 1000,
+            DF["Capacity_As"].max() / 1000,
+        ),
+        "data:propulsion:fixedwing:battery:voltage:estimated": (
+            DF["Voltage_V"].min(),
+            DF["Voltage_V"].max(),
+        ),
+        "data:propulsion:fixedwing:battery:capacity:estimated": (
+            DF["Capacity_As"].min() / 1000,
+            DF["Capacity_As"].max() / 1000,
         ),
     },
 )
