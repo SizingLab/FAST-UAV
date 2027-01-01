@@ -40,6 +40,9 @@ VTP_CHORD = "data:geometry:tail:vertical:MAC:length"
 VTP_SURFACE = "data:geometry:tail:vertical:surface"
 SURFACES = ("wing", "horizontal_tail", "vertical_tail")
 TRANSITIONS = ["data:aerodynamics:%s:cruise:transition:chord_ratio" % s for s in SURFACES]
+CD0_SURFACES = [CD0_WING] + [
+    "data:aerodynamics:CD0:tail:%s" % t for t in ("horizontal", "vertical")
+]
 SHIPPED_AIRFOILS = [
     "naca0012.af",
     "naca23012.af",
@@ -91,6 +94,15 @@ def _aerodynamics(transition=1.0, changes=None, **options):
         problem.set_val(name, value)
     problem.run_model()
     return problem
+
+
+def _changed_drags(problem, reference):
+    """Surfaces whose zero-lift drag is not the one of the reference."""
+    return [
+        name
+        for name in CD0_SURFACES
+        if problem.get_val(name) != pytest.approx(reference.get_val(name), rel=1e-3)
+    ]
 
 
 def _neuralfoil(airfoil, reynolds, transition=1.0):
@@ -254,8 +266,9 @@ def test_airfoil_thickness_other_than_the_one_of_the_sizing_is_reported():
         _wing(lift, drag, tc=0.12)
 
 
+@pytest.mark.parametrize("transition", [1.0, 0.85, 0.3])
 @pytest.mark.parametrize("airfoil", SHIPPED_AIRFOILS)
-def test_fit_moves_smoothly_with_the_reynolds_number(airfoil):
+def test_fit_moves_smoothly_with_the_reynolds_number(airfoil, transition):
     """A jump would stop the optimiser."""
     problem = om.Problem(reports=False)
     problem.model.add_subsystem(
@@ -266,7 +279,7 @@ def test_fit_moves_smoothly_with_the_reynolds_number(airfoil):
     problem.model.add_subsystem("drag", WingProfileDrag(airfoil_file=airfoil), promotes=["*"])
     problem.setup()
     problem.set_val("polar.mach", 0.05)
-    problem.set_val("polar.transition", 1.0)
+    problem.set_val("polar.transition", transition)
     fits = []
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -314,16 +327,17 @@ def test_drag_matches_neuralfoil_at_the_cruise_reynolds(transition, temperature)
 
 
 def test_airfoils_change_the_drag_of_their_own_surface():
-    outputs = [CD0_WING] + ["data:aerodynamics:CD0:tail:%s" % t for t in ("horizontal", "vertical")]
     reference = _aerodynamics()
-    for option, output in zip(("wing_airfoil", "htp_airfoil", "vtp_airfoil"), outputs):
+    for option, output in zip(("wing_airfoil", "htp_airfoil", "vtp_airfoil"), CD0_SURFACES):
         problem = _aerodynamics(**{option: "naca23018.af"})
-        changed = [
-            name
-            for name in outputs
-            if problem.get_val(name) != pytest.approx(reference.get_val(name), rel=1e-3)
-        ]
-        assert changed == [output]
+        assert _changed_drags(problem, reference) == [output]
+
+
+def test_transitions_change_the_drag_of_their_own_surface():
+    reference = _aerodynamics()
+    for transition, output in zip(TRANSITIONS, CD0_SURFACES):
+        problem = _aerodynamics(changes={transition: 0.3})
+        assert _changed_drags(problem, reference) == [output]
 
 
 def test_consistency_constraint_reads_the_constant_of_the_whole_aircraft():
