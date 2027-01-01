@@ -18,6 +18,12 @@ Computes Mach number and unitary Reynolds.
 import numpy as np
 import openmdao.api as om
 from stdatm import AtmosphereWithPartials
+from stdatm.partials_state_parameters import (
+    compute_partial_density,
+    compute_partial_dynamic_viscosity,
+    compute_partial_kinematic_viscosity,
+    compute_partial_speed_of_sound,
+)
 
 
 class ComputeUnitReynolds(om.ExplicitComponent):
@@ -38,6 +44,7 @@ class ComputeUnitReynolds(om.ExplicitComponent):
                 "mission:sizing:main_route:cruise:speed:fixedwing", val=np.nan, units="m/s"
             )
             self.add_input("mission:sizing:main_route:cruise:altitude", val=np.nan, units="m")
+            self.add_input("mission:sizing:dISA", val=0.0, units="K")
             self.add_output("data:aerodynamics:cruise:mach")
             self.add_output("data:aerodynamics:cruise:unit_reynolds", units="m**-1")
 
@@ -66,7 +73,8 @@ class ComputeUnitReynolds(om.ExplicitComponent):
         else:
             regime = "cruise"
             altitude = inputs["mission:sizing:main_route:cruise:altitude"].item()
-            atm = AtmosphereWithPartials(altitude, altitude_in_feet=False)
+            dISA = inputs["mission:sizing:dISA"].item()
+            atm = AtmosphereWithPartials(altitude, dISA, altitude_in_feet=False)
             atm.true_airspeed = inputs["mission:sizing:main_route:cruise:speed:fixedwing"]
 
         outputs["data:aerodynamics:%s:mach" % regime] = atm.mach
@@ -78,14 +86,28 @@ class ComputeUnitReynolds(om.ExplicitComponent):
 
         speed = "mission:sizing:main_route:cruise:speed:fixedwing"
         altitude = "mission:sizing:main_route:cruise:altitude"
-        atm = AtmosphereWithPartials(inputs[altitude].item(), altitude_in_feet=False)
+        dISA = "mission:sizing:dISA"
+        atm = AtmosphereWithPartials(
+            inputs[altitude].item(), inputs[dISA].item(), altitude_in_feet=False
+        )
         atm.true_airspeed = inputs[speed]
+
+        # StdAtm gives its partials wrt the altitude. The same functions give them wrt dISA, which
+        # adds to the temperature (partial of 1) and leaves the pressure unchanged (partial of 0).
+        da_ddISA = compute_partial_speed_of_sound(atm.temperature, 1.0)
+        dnu_ddISA = compute_partial_kinematic_viscosity(
+            atm.dynamic_viscosity,
+            atm.density,
+            compute_partial_dynamic_viscosity(atm.temperature, 1.0),
+            compute_partial_density(atm.temperature, atm.pressure, 1.0, 0.0),
+        )
 
         # mach = V / a
         partials["data:aerodynamics:cruise:mach", speed] = 1.0 / atm.speed_of_sound
         partials["data:aerodynamics:cruise:mach", altitude] = (
             -atm.mach / atm.speed_of_sound * atm.partial_speed_of_sound_altitude
         )
+        partials["data:aerodynamics:cruise:mach", dISA] = -atm.mach / atm.speed_of_sound * da_ddISA
 
         # unit_reynolds = V / nu
         partials["data:aerodynamics:cruise:unit_reynolds", speed] = 1.0 / atm.kinematic_viscosity
@@ -93,4 +115,7 @@ class ComputeUnitReynolds(om.ExplicitComponent):
             -atm.unitary_reynolds
             / atm.kinematic_viscosity
             * atm.partial_kinematic_viscosity_altitude
+        )
+        partials["data:aerodynamics:cruise:unit_reynolds", dISA] = (
+            -atm.unitary_reynolds / atm.kinematic_viscosity * dnu_ddISA
         )
